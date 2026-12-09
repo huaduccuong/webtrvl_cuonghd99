@@ -27,7 +27,7 @@ export function AdminLayout() {
   const selected = MENU.find((m) => location.pathname.startsWith(m.key))?.key;
 
   return (
-    <Layout className="min-h-screen">
+    <Layout style={{ minHeight: '100vh' }}>
       <Sider breakpoint="lg" collapsedWidth={0} theme="light" className="border-r border-slate-200">
         <Link to="/admin" className="block px-6 py-5 text-lg font-bold text-teal-700">
           TravelSite Admin
