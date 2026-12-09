@@ -1,0 +1,22 @@
+# SQL Server 2019 chạy trên máy bạn bằng Docker (dùng khi máy chưa cài sẵn SQL Server).
+#   Bật:  docker compose up -d
+#   Tắt:  docker compose down        (dữ liệu vẫn giữ trong volume sql-data)
+# Kết nối bằng SSMS / Azure Data Studio: Server = localhost,1433 · Login = sa · Password = TravelSite@2026
+# Database "TravelSite" được API tự tạo ở lần chạy đầu tiên.
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2019-latest
+    container_name: travelsite-sql
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Developer"            # bản miễn phí cho môi trường phát triển
+      MSSQL_SA_PASSWORD: "TravelSite@2026"
+      TZ: "Asia/Ho_Chi_Minh"
+    ports:
+      - "1433:1433"
+    volumes:
+      - sql-data:/var/opt/mssql
+    restart: unless-stopped
+
+volumes:
+  sql-data:

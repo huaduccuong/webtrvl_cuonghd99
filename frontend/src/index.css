@@ -1,0 +1,8 @@
+/* Tailwind nằm trong @layer nên có độ ưu tiên thấp hơn style của Ant Design.
+   Khi cần ghi đè style của Ant Design, dùng tiền tố ! của Tailwind, ví dụ !text-amber-400. */
+@import "tailwindcss";
+
+body {
+  background: #f8fafc;
+  color: #0f172a;
+}

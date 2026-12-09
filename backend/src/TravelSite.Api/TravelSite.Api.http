@@ -1,0 +1,39 @@
+# Gọi thử API ngay trong Visual Studio / VS Code (extension REST Client).
+@api = http://localhost:5080/api/v1
+
+### Kiểm tra API đang chạy
+GET http://localhost:5080/health
+
+### Danh sách khu vực
+GET {{api}}/locations
+
+### Danh sách bài viết đã xuất bản
+GET {{api}}/articles?page=1&pageSize=10
+
+### Chi tiết bài viết mẫu
+GET {{api}}/articles/review-ho-tuyen-lam-da-lat
+
+### Khách sạn trong bán kính 5 km quanh hồ Tuyền Lâm
+GET {{api}}/places/nearby?lat=11.8925&lng=108.4235&radiusKm=5&type=1
+
+### Đăng nhập bằng admin mặc định (appsettings.Development.json)
+# @name login
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@travelsite.local",
+  "password": "Admin@12345"
+}
+
+### Thông tin, quyền của người đang đăng nhập
+GET {{api}}/auth/me
+Authorization: Bearer {{login.response.body.accessToken}}
+
+### Danh sách bài viết trong trang quản trị (cần quyền article.manage)
+GET {{api}}/admin/articles
+Authorization: Bearer {{login.response.body.accessToken}}
+
+### Danh sách người dùng (cần quyền user.manage)
+GET {{api}}/admin/users
+Authorization: Bearer {{login.response.body.accessToken}}

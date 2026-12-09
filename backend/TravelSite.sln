@@ -1,0 +1,41 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{05187EE2-FACA-44CB-88D9-72630056C490}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "TravelSite.Api", "src\TravelSite.Api\TravelSite.Api.csproj", "{3404F884-04D3-400E-AF8E-119999CEC018}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "TravelSite.Application", "src\TravelSite.Application\TravelSite.Application.csproj", "{AFA41822-C14C-4CD3-A4E2-E876E397DE8A}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "TravelSite.Data", "src\TravelSite.Data\TravelSite.Data.csproj", "{07F65D53-F7FB-4CE1-A0D5-015C0DC55D8A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{3404F884-04D3-400E-AF8E-119999CEC018}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3404F884-04D3-400E-AF8E-119999CEC018}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3404F884-04D3-400E-AF8E-119999CEC018}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3404F884-04D3-400E-AF8E-119999CEC018}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AFA41822-C14C-4CD3-A4E2-E876E397DE8A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AFA41822-C14C-4CD3-A4E2-E876E397DE8A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AFA41822-C14C-4CD3-A4E2-E876E397DE8A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AFA41822-C14C-4CD3-A4E2-E876E397DE8A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{07F65D53-F7FB-4CE1-A0D5-015C0DC55D8A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{07F65D53-F7FB-4CE1-A0D5-015C0DC55D8A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{07F65D53-F7FB-4CE1-A0D5-015C0DC55D8A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{07F65D53-F7FB-4CE1-A0D5-015C0DC55D8A}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{3404F884-04D3-400E-AF8E-119999CEC018} = {05187EE2-FACA-44CB-88D9-72630056C490}
+		{AFA41822-C14C-4CD3-A4E2-E876E397DE8A} = {05187EE2-FACA-44CB-88D9-72630056C490}
+		{07F65D53-F7FB-4CE1-A0D5-015C0DC55D8A} = {05187EE2-FACA-44CB-88D9-72630056C490}
+	EndGlobalSection
+EndGlobal
