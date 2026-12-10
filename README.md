@@ -95,6 +95,17 @@ Quyền được kiểm tra ở **3 tầng**: frontend ẩn màn hình và nút 
 
 Stored procedure báo lỗi nghiệp vụ bằng `THROW 50xxx`, với `xxx` là mã HTTP: `THROW 50404, N'Bài viết không tồn tại', 1;` sẽ thành HTTP 404 kèm câu thông báo đó. Middleware `ExceptionMiddleware` lo việc chuyển đổi.
 
+### Chuyển database sang server khác
+
+Trong `backend/database/tools/`:
+
+- `xuat-db.bat`: double-click để xuất toàn bộ database (cấu trúc và dữ liệu) vào thư mục `sql-backup` nằm cạnh thư mục dự án. Tạo 2 file:
+  - `.bacpac`: nhập được vào SQL Server 2019, 2022 và Azure SQL. **Dùng file này khi chuyển server.**
+  - `.bak`: khôi phục nhanh, nhưng chỉ vào SQL Server cùng phiên bản hoặc mới hơn (file từ SQL 2022 không vào được SQL 2019).
+- `nhap-db.bat "đường_dẫn_file" [server] [tên_database]`: nhập file vào server mới (kéo thả file vào script cũng được). Dùng tài khoản SQL thì đặt biến `SQL_USER`, `SQL_PASS` trước khi chạy.
+
+File backup có dữ liệu thật, đã được loại khỏi git (`*.bak`, `*.bacpac`).
+
 ## Cấu trúc thư mục
 
 ```

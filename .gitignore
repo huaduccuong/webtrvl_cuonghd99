@@ -19,3 +19,8 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Database backup files
+*.bak
+*.bacpac
+sql-backup/
