@@ -13,6 +13,10 @@ Dấu Chân có trang đọc review sản phẩm và khu quản trị bài viế
 
 ### Quản lý trang chủ và tạo bài
 
+Trong trình soạn bài, ảnh bìa và khối ảnh nhận URL hoặc một tệp JPEG, PNG hay WebP tối đa 4 MB. API chỉ cho người có quyền `article.manage` tải lên, giới hạn 12 yêu cầu trong 10 phút mỗi tài khoản và xử lý một tệp cùng lúc. Ảnh hợp lệ được chuyển thành WebP, bỏ metadata và thu cạnh dài về tối đa 1.600 px.
+
+Ảnh tải lên nằm trong `App_Data/article-images`, với giới hạn 2.000 ảnh hoặc 512 MiB. Thư mục này được giữ khi deploy VinaHost và cần được sao lưu riêng với database. Sau khi tải lên, nhấn **Lưu bài viết** để gắn URL vào bài. Thay hoặc xóa ảnh khỏi bài chưa tự xóa tệp trên hosting vì tệp có thể được dùng ở bài khác.
+
 - **Quản trị → Chuyên mục** để tạo, sắp xếp và bật tắt danh mục. Mỗi danh mục có đường dẫn mở danh sách bài, và danh mục sản phẩm đang hiển thị có nút tạo review.
 - **Quản trị → Bố cục trang chủ** để thêm, ẩn và đổi thứ tự ảnh bìa, danh mục, review nổi bật, review mới hoặc bài theo danh mục. Mỗi nhóm bài có giới hạn số bài. Dùng **Xem trước** để kiểm tra, rồi **Lưu và áp dụng** để cập nhật trang chủ. Cấu hình nằm ở `dbo.HomeLayouts_vch`. Vai trò có quyền `article.publish` mới được sửa bố cục.
 - **Quản trị → Bài viết → Viết bài review → Nhập JSON** để đưa dữ liệu AI vào trình soạn. Có JSON mẫu ngay trong hộp thoại. Sau khi nhập, chọn danh mục và kiểm tra nội dung trước khi lưu nháp hoặc dùng thao tác xuất bản.

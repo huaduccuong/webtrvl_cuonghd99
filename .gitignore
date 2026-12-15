@@ -24,3 +24,6 @@ Thumbs.db
 *.bak
 *.bacpac
 sql-backup/
+
+# Ảnh tải lên trong môi trường local
+**/App_Data/article-images/

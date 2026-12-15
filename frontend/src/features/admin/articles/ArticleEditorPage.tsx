@@ -20,6 +20,7 @@ import { StatusPill } from '../StatusPill';
 import { ArticleTranslationPanel } from './ArticleTranslationPanel';
 import { ReviewFields } from './ReviewFields';
 import { ReviewImportDialog, type ImportedReview } from './ReviewImportDialog';
+import { ArticleImageInput } from './ArticleImageInput';
 
 const BLOCK_TYPES: { value: BlockType; label: string }[] = [
   { value: 'paragraph', label: 'Đoạn văn' },
@@ -78,6 +79,7 @@ function ArticleEditor({ articleId }: { articleId?: number }) {
   const [dirty, setDirty] = useState(false);
   const [preview, setPreview] = useState<FormValues | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const cover = Form.useWatch('coverImageUrl', form);
 
   const categories = useQuery({ queryKey: ['admin', 'categories'], queryFn: adminCategoriesApi.list });
@@ -172,9 +174,10 @@ function ArticleEditor({ articleId }: { articleId?: number }) {
   if (articleId && isLoading) return <PageSpinner />;
   if (articleId && (isError || !article)) return <QueryState error retry={() => void refetch()} />;
 
-  const busy = save.isPending || changeStatus.isPending;
+  const busy = save.isPending || changeStatus.isPending || uploadingImage;
 
   const onFinish = (values: FormValues) => {
+    if (uploadingImage) return;
     const content = blocks.filter((b) =>
       b.type === 'image' ? b.url.trim() : b.type === 'video' ? b.youtubeId.trim()
         : b.type === 'affiliate' ? b.url.trim() || b.text.trim() : b.text.trim(),
@@ -234,7 +237,7 @@ function ArticleEditor({ articleId }: { articleId?: number }) {
         actions={<>
           {!articleId && <Button onClick={() => setImportOpen(true)} disabled={busy}>Nhập JSON</Button>}
           <Button icon={<EyeOutlined />} onClick={() => setPreview(form.getFieldsValue())}>Xem trước</Button>
-          <Button type="primary" icon={<SaveOutlined />} onClick={() => form.submit()} loading={save.isPending} disabled={changeStatus.isPending}>Lưu bài viết</Button>
+          <Button type="primary" icon={<SaveOutlined />} onClick={() => form.submit()} loading={save.isPending} disabled={changeStatus.isPending || uploadingImage}>Lưu bài viết</Button>
         </>} />
       <Form<FormValues> form={form} layout="vertical" onFinish={onFinish} onValuesChange={() => setDirty(true)}
         initialValues={{ isPublicNote: false, isFeatured: false, review: articleId ? undefined : { sources: [], offers: [] } }} disabled={busy} className="editor-grid">
@@ -292,10 +295,10 @@ function ArticleEditor({ articleId }: { articleId?: number }) {
                   <Space size={4}>
                     <Button size="small" icon={<ArrowUpOutlined />} aria-label="Đưa khối lên" disabled={busy || !blocks.slice(0, i).some((candidate) => movableTogether(block, candidate))} onClick={() => moveBlock(i, -1)} />
                     <Button size="small" icon={<ArrowDownOutlined />} aria-label="Đưa khối xuống" disabled={busy || !blocks.slice(i + 1).some((candidate) => movableTogether(block, candidate))} onClick={() => moveBlock(i, 1)} />
-                    <Button size="small" danger icon={<DeleteOutlined />} aria-label="Xóa khối" onClick={() => { setDirty(true); setBlocks((bs) => bs.filter((_, j) => j !== i)); }} />
+                    <Button size="small" danger icon={<DeleteOutlined />} aria-label="Xóa khối" disabled={busy} onClick={() => { setDirty(true); setBlocks((bs) => bs.filter((_, j) => j !== i)); }} />
                   </Space>
                 </div>
-                <BlockEditor block={block} onChange={(b) => updateBlock(i, b)} />
+                <BlockEditor block={block} onChange={(b) => updateBlock(i, b)} onUploading={setUploadingImage} disabled={busy} />
               </div>
             ))}
           </div>
@@ -350,7 +353,7 @@ function ArticleEditor({ articleId }: { articleId?: number }) {
           <Card title="Ảnh bìa">
             <StoryImage src={cover} className="editor-cover" />
             <Form.Item name="coverImageUrl" label="Đường dẫn ảnh">
-              <Input placeholder="https://…" maxLength={1000} />
+              <ArticleImageInput onUploading={setUploadingImage} disabled={busy} />
             </Form.Item>
           </Card>
           {article && <ArticleTranslationPanel article={article} originalDirty={dirty} />}
@@ -378,7 +381,12 @@ function ArticleEditor({ articleId }: { articleId?: number }) {
   );
 }
 
-function BlockEditor({ block, onChange }: { block: ContentBlock; onChange: (b: ContentBlock) => void }) {
+function BlockEditor({ block, onChange, onUploading, disabled }: {
+  block: ContentBlock;
+  onChange: (block: ContentBlock) => void;
+  onUploading: (uploading: boolean) => void;
+  disabled: boolean;
+}) {
   switch (block.type) {
     case 'affiliate':
       return (
@@ -392,7 +400,7 @@ function BlockEditor({ block, onChange }: { block: ContentBlock; onChange: (b: C
     case 'image':
       return (
         <Space orientation="vertical" className="w-full">
-          <Input placeholder="URL ảnh" value={block.url} onChange={(e) => onChange({ ...block, url: e.target.value })} />
+          <ArticleImageInput value={block.url} onChange={(url) => onChange({ ...block, url })} onUploading={onUploading} disabled={disabled} />
           <Input placeholder="Chú thích" value={block.caption} onChange={(e) => onChange({ ...block, caption: e.target.value })} />
         </Space>
       );
