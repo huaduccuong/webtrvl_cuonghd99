@@ -190,6 +190,12 @@ Chiều phụ thuộc backend: `Api → Application → Data`.
 - Biến môi trường bắt buộc khi chạy thật: `ConnectionStrings__Default`, `Jwt__Secret` (tối thiểu 32 ký tự, ngẫu nhiên), `Seed__AdminEmail`, `Seed__AdminPassword`.
 - Nên cho API kết nối bằng tài khoản SQL riêng chỉ có quyền chạy procedure: `GRANT EXECUTE ON SCHEMA::dbo TO travel_api;`
 
+### VinaHost WH2
+
+Mỗi lần push vào `main`, workflow **Deploy to VinaHost** trên GitHub Actions build React, publish ASP.NET Core 10 và gửi bản Release lên `sieunhieuvoucher.io.vn` qua FTPS. Có thể chạy lại trong **Actions → Deploy to VinaHost → Run workflow**.
+
+Tài khoản FTPS chỉ truy cập thư mục web và dùng hai GitHub Actions secrets `VINA_FTPS_USERNAME` và `VINA_FTPS_PASSWORD`. IIS giữ cấu hình `web.config`, `appsettings.json` và database production. Workflow kiểm tra mã commit đang chạy, `/health` và API bài viết qua HTTPS. Nếu kiểm tra thất bại, workflow khôi phục tệp bản trước. Các migration SQL đã áp dụng vẫn được giữ.
+
 ### MonsterASP.NET Free
 
 Tạo website ASP.NET Core 10 và một database SQL Server trong Control Panel. Đóng gói giao diện tĩnh vào API bằng hai lệnh chạy từ thư mục gốc:

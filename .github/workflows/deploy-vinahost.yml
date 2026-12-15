@@ -1,0 +1,45 @@
+name: Deploy to VinaHost
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vinahost-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build React
+        working-directory: frontend
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+      - name: Publish ASP.NET Core
+        run: |
+          dotnet publish backend/src/TravelSite.Api/TravelSite.Api.csproj -c Release --self-contained false -p:UseAppHost=false -p:PublishFrontend=true -o "$env:RUNNER_TEMP/dauchan-release"
+      - name: Deploy release and verify HTTPS
+        env:
+          VINA_FTPS_USERNAME: ${{ secrets.VINA_FTPS_USERNAME }}
+          VINA_FTPS_PASSWORD: ${{ secrets.VINA_FTPS_PASSWORD }}
+        run: python .github/scripts/deploy-vinahost.py "$env:RUNNER_TEMP/dauchan-release"
