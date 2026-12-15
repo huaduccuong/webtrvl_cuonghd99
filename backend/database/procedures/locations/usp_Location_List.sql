@@ -5,6 +5,6 @@ BEGIN
     SET NOCOUNT ON;
 
     SELECT Id, ParentId, Name, Slug, Type, Latitude, Longitude
-    FROM dbo.Locations
+    FROM dbo.Locations_vch
     ORDER BY Type, SortOrder, Name;
 END

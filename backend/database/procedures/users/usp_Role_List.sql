@@ -7,9 +7,9 @@ BEGIN
     SELECT
         r.Id, r.Code, r.Name,
         (SELECT STRING_AGG(p.Code, ',') WITHIN GROUP (ORDER BY p.Id)
-         FROM dbo.RolePermissions rp
-         JOIN dbo.Permissions p ON p.Id = rp.PermissionId
+         FROM dbo.RolePermissions_vch rp
+         JOIN dbo.Permissions_vch p ON p.Id = rp.PermissionId
          WHERE rp.RoleId = r.Id) AS Permissions
-    FROM dbo.Roles r
+    FROM dbo.Roles_vch r
     ORDER BY r.Id;
 END

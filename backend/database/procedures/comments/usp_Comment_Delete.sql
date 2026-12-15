@@ -11,7 +11,7 @@ BEGIN
     DECLARE @OwnerId BIGINT, @ArticleId BIGINT, @ParentId BIGINT, @Status TINYINT;
 
     SELECT @OwnerId = UserId, @ArticleId = ArticleId, @ParentId = ParentId, @Status = Status
-    FROM dbo.Comments
+    FROM dbo.Comments_vch
     WHERE Id = @CommentId;
 
     IF @OwnerId IS NULL OR @Status = 3
@@ -21,7 +21,7 @@ BEGIN
         THROW 50403, N'Bạn không có quyền xoá bình luận này', 1;
 
     BEGIN TRAN;
-        UPDATE dbo.Comments SET @Status = Status, Status = 3
+        UPDATE dbo.Comments_vch SET @Status = Status, Status = 3
         WHERE Id = @CommentId AND Status <> 3;
 
         IF @@ROWCOUNT = 0
@@ -29,11 +29,11 @@ BEGIN
 
         IF @Status = 1
         BEGIN
-            UPDATE dbo.Articles SET CommentCount = CommentCount - 1
+            UPDATE dbo.Articles_vch SET CommentCount = CommentCount - 1
             WHERE Id = @ArticleId AND CommentCount > 0;
 
             IF @ParentId IS NOT NULL
-                UPDATE dbo.Comments SET ReplyCount = ReplyCount - 1
+                UPDATE dbo.Comments_vch SET ReplyCount = ReplyCount - 1
                 WHERE Id = @ParentId AND ReplyCount > 0;
         END
     COMMIT;

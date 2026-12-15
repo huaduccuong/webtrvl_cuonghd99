@@ -5,7 +5,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    UPDATE dbo.RefreshTokens
+    UPDATE dbo.RefreshTokens_vch
     SET RevokedAt = SYSUTCDATETIME()
     WHERE TokenHash = @TokenHash AND RevokedAt IS NULL;
 END

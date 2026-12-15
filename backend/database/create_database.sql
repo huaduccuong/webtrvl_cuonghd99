@@ -9,15 +9,24 @@ IF DB_ID(N'TravelSite') IS NULL CREATE DATABASE [TravelSite];
 GO
 USE [TravelSite];
 GO
-IF OBJECT_ID(N'dbo.SchemaVersions', N'U') IS NULL
-    CREATE TABLE dbo.SchemaVersions (
+SET XACT_ABORT ON;
+SET QUOTED_IDENTIFIER ON;
+IF OBJECT_ID(N'dbo.SchemaVersions', N'U') IS NOT NULL
+BEGIN
+    IF OBJECT_ID(N'dbo.SchemaVersions_vch', N'U') IS NOT NULL
+        THROW 50000, N'Có hai bảng lịch sử migration.', 1;
+    EXEC sys.sp_rename N'dbo.SchemaVersions', N'SchemaVersions_vch', N'OBJECT';
+END;
+IF OBJECT_ID(N'dbo.SchemaVersions_vch', N'U') IS NULL
+    CREATE TABLE dbo.SchemaVersions_vch (
         ScriptName NVARCHAR(255) NOT NULL CONSTRAINT PK_SchemaVersions PRIMARY KEY,
         AppliedAt  DATETIME2(3)  NOT NULL CONSTRAINT DF_SchemaVersions_AppliedAt DEFAULT (SYSUTCDATETIME())
     );
 GO
 -- >>> migrations/0001_create_tables.sql
-IF NOT EXISTS (SELECT 1 FROM dbo.SchemaVersions WHERE ScriptName = N'migrations/0001_create_tables.sql')
+IF NOT EXISTS (SELECT 1 FROM dbo.SchemaVersions_vch WHERE ScriptName = N'migrations/0001_create_tables.sql')
 BEGIN
+    BEGIN TRANSACTION;
     EXEC (N'-- =============================================================
 -- 0001_create_tables.sql
 -- Tạo toàn bộ bảng cho website du lịch (SQL Server 2019 trở lên)
@@ -254,12 +263,14 @@ CREATE TABLE dbo.Notifications (
     CreatedAt   DATETIME2(3)  NOT NULL CONSTRAINT DF_Notifications_CreatedAt DEFAULT (SYSUTCDATETIME())
 );
 CREATE INDEX IX_Notifications_User ON dbo.Notifications (UserId, ReadAt, CreatedAt DESC);');
-    INSERT dbo.SchemaVersions (ScriptName) VALUES (N'migrations/0001_create_tables.sql');
+    INSERT dbo.SchemaVersions_vch (ScriptName) VALUES (N'migrations/0001_create_tables.sql');
+    COMMIT TRANSACTION;
 END
 GO
 -- >>> migrations/0002_editorial.sql
-IF NOT EXISTS (SELECT 1 FROM dbo.SchemaVersions WHERE ScriptName = N'migrations/0002_editorial.sql')
+IF NOT EXISTS (SELECT 1 FROM dbo.SchemaVersions_vch WHERE ScriptName = N'migrations/0002_editorial.sql')
 BEGIN
+    BEGIN TRANSACTION;
     EXEC (N'ALTER TABLE dbo.Categories ADD
     Description NVARCHAR(300) NULL,
     SortOrder INT NOT NULL CONSTRAINT DF_Categories_SortOrder DEFAULT (100),
@@ -271,12 +282,14 @@ ALTER TABLE dbo.Articles ADD
 
 CREATE INDEX IX_Articles_Editorial ON dbo.Articles (Status, IsFeatured DESC, PublishedAt DESC, Id DESC);
 CREATE INDEX IX_Articles_Category ON dbo.Articles (CategoryId, Status, PublishedAt DESC, Id DESC);');
-    INSERT dbo.SchemaVersions (ScriptName) VALUES (N'migrations/0002_editorial.sql');
+    INSERT dbo.SchemaVersions_vch (ScriptName) VALUES (N'migrations/0002_editorial.sql');
+    COMMIT TRANSACTION;
 END
 GO
 -- >>> migrations/0003_article_translations.sql
-IF NOT EXISTS (SELECT 1 FROM dbo.SchemaVersions WHERE ScriptName = N'migrations/0003_article_translations.sql')
+IF NOT EXISTS (SELECT 1 FROM dbo.SchemaVersions_vch WHERE ScriptName = N'migrations/0003_article_translations.sql')
 BEGIN
+    BEGIN TRANSACTION;
     EXEC (N'CREATE TABLE dbo.ArticleTranslations (
     ArticleId BIGINT NOT NULL CONSTRAINT FK_ArticleTranslations_Article REFERENCES dbo.Articles(Id),
     Language VARCHAR(12) NOT NULL,
@@ -299,12 +312,14 @@ BEGIN
             AND ISJSON(PublishedContentJson) = 1 AND PublishedSourceVersion IS NOT NULL)
     )
 );');
-    INSERT dbo.SchemaVersions (ScriptName) VALUES (N'migrations/0003_article_translations.sql');
+    INSERT dbo.SchemaVersions_vch (ScriptName) VALUES (N'migrations/0003_article_translations.sql');
+    COMMIT TRANSACTION;
 END
 GO
 -- >>> migrations/0004_product_reviews.sql
-IF NOT EXISTS (SELECT 1 FROM dbo.SchemaVersions WHERE ScriptName = N'migrations/0004_product_reviews.sql')
+IF NOT EXISTS (SELECT 1 FROM dbo.SchemaVersions_vch WHERE ScriptName = N'migrations/0004_product_reviews.sql')
 BEGIN
+    BEGIN TRANSACTION;
     EXEC (N'DROP INDEX IX_Articles_List ON dbo.Articles;
 ALTER TABLE dbo.Articles DROP CONSTRAINT FK_Articles_Locations;
 ALTER TABLE dbo.Articles ALTER COLUMN LocationId INT NULL;
@@ -317,7 +332,60 @@ ALTER TABLE dbo.Articles ADD ReviewJson NVARCHAR(MAX) NULL
 ALTER TABLE dbo.ArticleRevisions ADD ReviewJson NVARCHAR(MAX) NULL;
 ALTER TABLE dbo.Categories ADD IsReviewCategory BIT NOT NULL
     CONSTRAINT DF_Categories_IsReviewCategory DEFAULT (0);');
-    INSERT dbo.SchemaVersions (ScriptName) VALUES (N'migrations/0004_product_reviews.sql');
+    INSERT dbo.SchemaVersions_vch (ScriptName) VALUES (N'migrations/0004_product_reviews.sql');
+    COMMIT TRANSACTION;
+END
+GO
+-- >>> migrations/0005_suffix_tables_vch.sql
+IF NOT EXISTS (SELECT 1 FROM dbo.SchemaVersions_vch WHERE ScriptName = N'migrations/0005_suffix_tables_vch.sql')
+BEGIN
+    BEGIN TRANSACTION;
+    EXEC (N'-- Giữ nguyên dữ liệu, khóa ngoại và chỉ mục khi đổi tên bảng.
+DECLARE @Tables TABLE (Name sysname PRIMARY KEY);
+INSERT @Tables (Name) VALUES
+    (N''Users''),
+    (N''RefreshTokens''),
+    (N''Roles''),
+    (N''Permissions''),
+    (N''RolePermissions''),
+    (N''UserRoles''),
+    (N''Locations''),
+    (N''Media''),
+    (N''Categories''),
+    (N''Tags''),
+    (N''Articles''),
+    (N''ArticleTags''),
+    (N''ArticleRevisions''),
+    (N''ArticleMedia''),
+    (N''Places''),
+    (N''ArticlePlaces''),
+    (N''Ratings''),
+    (N''Comments''),
+    (N''CommentReactions''),
+    (N''Bookmarks''),
+    (N''Reports''),
+    (N''Notifications''),
+    (N''ArticleTranslations'');
+
+DECLARE @Name sysname, @OldName nvarchar(517), @NewName sysname;
+DECLARE tables_to_rename CURSOR LOCAL FAST_FORWARD FOR SELECT Name FROM @Tables;
+OPEN tables_to_rename;
+FETCH NEXT FROM tables_to_rename INTO @Name;
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    SET @OldName = N''dbo.'' + QUOTENAME(@Name);
+    SET @NewName = @Name + N''_vch'';
+
+    IF OBJECT_ID(@OldName, N''U'') IS NULL OR OBJECT_ID(N''dbo.'' + QUOTENAME(@NewName)) IS NOT NULL
+        THROW 50000, N''Trạng thái bảng không khớp trước migration đổi tên.'', 1;
+
+    EXEC sys.sp_rename @objname = @OldName, @newname = @NewName, @objtype = N''OBJECT'';
+    FETCH NEXT FROM tables_to_rename INTO @Name;
+END;
+CLOSE tables_to_rename;
+DEALLOCATE tables_to_rename;');
+    INSERT dbo.SchemaVersions_vch (ScriptName) VALUES (N'migrations/0005_suffix_tables_vch.sql');
+    COMMIT TRANSACTION;
 END
 GO
 -- >>> procedures/articles/usp_ArticleTranslation_Get.sql
@@ -329,7 +397,7 @@ BEGIN
     SET NOCOUNT ON;
     SELECT Language, DraftTitle AS Title, DraftSummary AS Summary, DraftContentJson AS ContentJson,
         DraftSourceVersion AS SourceVersion, PublishedSourceVersion, UpdatedAt, RowVer
-    FROM dbo.ArticleTranslations
+    FROM dbo.ArticleTranslations_vch
     WHERE ArticleId = @ArticleId AND Language = @Language;
 END
 GO
@@ -350,24 +418,24 @@ BEGIN
     BEGIN TRAN;
 
     DECLARE @CurrentSourceVersion INT, @CurrentRowVer BINARY(8);
-    SELECT @CurrentSourceVersion = Version FROM dbo.Articles WITH (UPDLOCK) WHERE Id = @ArticleId;
+    SELECT @CurrentSourceVersion = Version FROM dbo.Articles_vch WITH (UPDLOCK) WHERE Id = @ArticleId;
     IF @CurrentSourceVersion IS NULL
         THROW 50404, N'Không tìm thấy bài gốc', 1;
     IF @CurrentSourceVersion <> @SourceVersion
         THROW 50409, N'Bài gốc đã thay đổi. Hãy tải lại bài và đối chiếu bản dịch.', 1;
 
-    SELECT @CurrentRowVer = RowVer FROM dbo.ArticleTranslations
+    SELECT @CurrentRowVer = RowVer FROM dbo.ArticleTranslations_vch
     WHERE ArticleId = @ArticleId AND Language = @Language;
 
     IF @CurrentRowVer IS NULL AND @RowVer IS NULL
-        INSERT dbo.ArticleTranslations (ArticleId, Language, DraftTitle, DraftSummary, DraftContentJson, DraftSourceVersion, EditorId)
+        INSERT dbo.ArticleTranslations_vch (ArticleId, Language, DraftTitle, DraftSummary, DraftContentJson, DraftSourceVersion, EditorId)
         VALUES (@ArticleId, @Language, @Title, @Summary, @ContentJson, @SourceVersion, @EditorId);
     ELSE
     BEGIN
         IF @CurrentRowVer IS NULL OR @RowVer IS NULL OR @CurrentRowVer <> @RowVer
             THROW 50409, N'Bản dịch đã thay đổi. Hãy tải lại trước khi lưu.', 1;
 
-        UPDATE dbo.ArticleTranslations
+        UPDATE dbo.ArticleTranslations_vch
         SET DraftTitle = @Title, DraftSummary = @Summary, DraftContentJson = @ContentJson,
             DraftSourceVersion = @SourceVersion, EditorId = @EditorId, UpdatedAt = SYSUTCDATETIME()
         WHERE ArticleId = @ArticleId AND Language = @Language;
@@ -392,8 +460,8 @@ BEGIN
 
     DECLARE @CurrentSourceVersion INT, @DraftSourceVersion INT, @CurrentRowVer BINARY(8), @ArticleStatus TINYINT;
     SELECT @CurrentSourceVersion = Version, @ArticleStatus = Status
-    FROM dbo.Articles WITH (UPDLOCK) WHERE Id = @ArticleId;
-    SELECT @DraftSourceVersion = DraftSourceVersion, @CurrentRowVer = RowVer FROM dbo.ArticleTranslations
+    FROM dbo.Articles_vch WITH (UPDLOCK) WHERE Id = @ArticleId;
+    SELECT @DraftSourceVersion = DraftSourceVersion, @CurrentRowVer = RowVer FROM dbo.ArticleTranslations_vch
     WHERE ArticleId = @ArticleId AND Language = @Language;
 
     IF @DraftSourceVersion IS NULL
@@ -405,7 +473,7 @@ BEGIN
     IF @IsPublished = 1 AND @DraftSourceVersion <> @CurrentSourceVersion
         THROW 50409, N'Bản dịch dựa trên phiên bản cũ của bài gốc. Hãy cập nhật và lưu lại.', 1;
 
-    UPDATE dbo.ArticleTranslations
+    UPDATE dbo.ArticleTranslations_vch
     SET PublishedTitle = CASE WHEN @IsPublished = 1 THEN DraftTitle END,
         PublishedSummary = CASE WHEN @IsPublished = 1 THEN DraftSummary END,
         PublishedContentJson = CASE WHEN @IsPublished = 1 THEN DraftContentJson END,
@@ -430,11 +498,11 @@ BEGIN
 
     DECLARE @Id BIGINT;
     SELECT @Id = Id
-    FROM dbo.Articles
+    FROM dbo.Articles_vch
     WHERE Slug = @Slug AND (@IncludeDraft = 1 OR Status = 1);
 
     IF @Id IS NOT NULL AND @CountView = 1
-        UPDATE dbo.Articles SET ViewCount = ViewCount + 1 WHERE Id = @Id;
+        UPDATE dbo.Articles_vch SET ViewCount = ViewCount + 1 WHERE Id = @Id;
 
     -- 1. Bài viết
     SELECT
@@ -450,32 +518,32 @@ BEGIN
         l.Id AS LocationId, l.Name AS LocationName, l.Slug AS LocationSlug,
         c.Name AS CategoryName, c.Slug AS CategorySlug,
         u.DisplayName AS AuthorName
-    FROM dbo.Articles a
-    LEFT JOIN dbo.Locations l ON l.Id = a.LocationId
-    JOIN dbo.Users u     ON u.Id = a.AuthorId
-    LEFT JOIN dbo.Categories c ON c.Id = a.CategoryId
-    LEFT JOIN dbo.ArticleTranslations tr ON tr.ArticleId = a.Id AND tr.Language = @Language AND tr.PublishedTitle IS NOT NULL
+    FROM dbo.Articles_vch a
+    LEFT JOIN dbo.Locations_vch l ON l.Id = a.LocationId
+    JOIN dbo.Users_vch u     ON u.Id = a.AuthorId
+    LEFT JOIN dbo.Categories_vch c ON c.Id = a.CategoryId
+    LEFT JOIN dbo.ArticleTranslations_vch tr ON tr.ArticleId = a.Id AND tr.Language = @Language AND tr.PublishedTitle IS NOT NULL
     WHERE a.Id = @Id AND (@IncludeDraft = 1 OR a.Status = 1);
 
     -- 2. Khách sạn, dịch vụ gắn với bài
     SELECT
         p.Id, p.Type, p.Name, p.Slug, p.Address, p.StarRating, p.PriceFrom, p.PriceTo, p.BookingUrl,
         ap.Relation, ap.DistanceKm, ap.Note
-    FROM dbo.ArticlePlaces ap
-    JOIN dbo.Places p ON p.Id = ap.PlaceId
+    FROM dbo.ArticlePlaces_vch ap
+    JOIN dbo.Places_vch p ON p.Id = ap.PlaceId
     WHERE ap.ArticleId = @Id AND p.IsActive = 1
     ORDER BY ap.Position, ap.DistanceKm;
 
     -- 3. Thẻ
     SELECT t.Name, t.Slug
-    FROM dbo.ArticleTags at
-    JOIN dbo.Tags t ON t.Id = at.TagId
+    FROM dbo.ArticleTags_vch at
+    JOIN dbo.Tags_vch t ON t.Id = at.TagId
     WHERE at.ArticleId = @Id
     ORDER BY t.Name;
 
     SELECT tr.Language
-    FROM dbo.ArticleTranslations tr
-    JOIN dbo.Articles a ON a.Id = tr.ArticleId AND a.Status = 1
+    FROM dbo.ArticleTranslations_vch tr
+    JOIN dbo.Articles_vch a ON a.Id = tr.ArticleId AND a.Status = 1
     WHERE tr.ArticleId = @Id AND tr.PublishedTitle IS NOT NULL
     ORDER BY tr.Language;
 END
@@ -493,7 +561,7 @@ BEGIN
         a.LocationId, a.GeoPoint.Lat AS Latitude, a.GeoPoint.Long AS Longitude,
         a.CategoryId, a.IsFeatured, a.Status, a.Version, a.PublishedAt, a.LastUpdatedAt,
         CONVERT(BINARY(8), a.EditVersion) AS RowVer
-    FROM dbo.Articles a
+    FROM dbo.Articles_vch a
     WHERE a.Id = @Id;
 END
 GO
@@ -506,7 +574,7 @@ BEGIN
     SET NOCOUNT ON;
 
     SELECT Version, ChangeNote, CreatedAt
-    FROM dbo.ArticleRevisions
+    FROM dbo.ArticleRevisions_vch
     WHERE ArticleId = @ArticleId
       AND IsPublicNote = 1
       AND ChangeNote IS NOT NULL
@@ -545,7 +613,7 @@ BEGIN
     DECLARE @LocationId INT = NULL;
     IF @LocationSlug IS NOT NULL AND @LocationSlug <> ''
     BEGIN
-        SELECT @LocationId = Id FROM dbo.Locations WHERE Slug = @LocationSlug;
+        SELECT @LocationId = Id FROM dbo.Locations_vch WHERE Slug = @LocationSlug;
         IF @LocationId IS NULL
             THROW 50404, N'Khu vực không tồn tại', 1;
     END
@@ -554,11 +622,11 @@ BEGIN
 
     SELECT a.Id, b.CreatedAt AS SavedAt
     INTO #Matches
-    FROM dbo.Articles a
-    LEFT JOIN dbo.Locations l ON l.Id = a.LocationId
-    LEFT JOIN dbo.Categories c ON c.Id = a.CategoryId
-    LEFT JOIN dbo.Bookmarks b ON b.ArticleId = a.Id AND b.UserId = @BookmarkUserId
-    LEFT JOIN dbo.ArticleTranslations tr ON tr.ArticleId = a.Id AND tr.Language = @Language AND tr.PublishedTitle IS NOT NULL
+    FROM dbo.Articles_vch a
+    LEFT JOIN dbo.Locations_vch l ON l.Id = a.LocationId
+    LEFT JOIN dbo.Categories_vch c ON c.Id = a.CategoryId
+    LEFT JOIN dbo.Bookmarks_vch b ON b.ArticleId = a.Id AND b.UserId = @BookmarkUserId
+    LEFT JOIN dbo.ArticleTranslations_vch tr ON tr.ArticleId = a.Id AND tr.Language = @Language AND tr.PublishedTitle IS NOT NULL
     WHERE (@Status IS NULL OR a.Status = @Status)
       AND (@LocationId IS NULL OR a.LocationId = @LocationId OR l.ParentId = @LocationId)
       AND (@CategorySlug IS NULL OR c.Slug = @CategorySlug)
@@ -592,11 +660,11 @@ BEGIN
         u.DisplayName AS AuthorName,
         CONVERT(BIT, CASE WHEN a.ReviewJson IS NULL THEN 0 ELSE 1 END) AS IsReview
     FROM #Matches m
-    JOIN dbo.Articles a ON a.Id = m.Id
-    LEFT JOIN dbo.Locations l ON l.Id = a.LocationId
-    JOIN dbo.Users u     ON u.Id = a.AuthorId
-    LEFT JOIN dbo.Categories c ON c.Id = a.CategoryId
-    LEFT JOIN dbo.ArticleTranslations tr ON tr.ArticleId = a.Id AND tr.Language = @Language AND tr.PublishedTitle IS NOT NULL
+    JOIN dbo.Articles_vch a ON a.Id = m.Id
+    LEFT JOIN dbo.Locations_vch l ON l.Id = a.LocationId
+    JOIN dbo.Users_vch u     ON u.Id = a.AuthorId
+    LEFT JOIN dbo.Categories_vch c ON c.Id = a.CategoryId
+    LEFT JOIN dbo.ArticleTranslations_vch tr ON tr.ArticleId = a.Id AND tr.Language = @Language AND tr.PublishedTitle IS NOT NULL
     WHERE @PublishedOnly = 0 OR a.Status = 1
     ORDER BY
         m.SavedAt DESC,
@@ -638,16 +706,16 @@ BEGIN
     IF ISJSON(@ContentJson) <> 1
         THROW 50400, N'Nội dung bài viết không đúng định dạng JSON', 1;
 
-    IF @LocationId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Locations WHERE Id = @LocationId)
+    IF @LocationId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Locations_vch WHERE Id = @LocationId)
         THROW 50400, N'Khu vực không tồn tại', 1;
 
     IF @Id IS NULL AND @ReviewJson IS NULL AND @LocationId IS NULL
         THROW 50400, N'Vui lòng chọn khu vực cho bài du lịch', 1;
 
-    IF @CategoryId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = @CategoryId)
+    IF @CategoryId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Categories_vch WHERE Id = @CategoryId)
         THROW 50400, N'Chuyên mục không tồn tại', 1;
 
-    IF EXISTS (SELECT 1 FROM dbo.Articles WHERE Slug = @Slug AND (@Id IS NULL OR Id <> @Id))
+    IF EXISTS (SELECT 1 FROM dbo.Articles_vch WHERE Slug = @Slug AND (@Id IS NULL OR Id <> @Id))
         THROW 50409, N'Đường dẫn (slug) này đã được dùng cho bài khác', 1;
 
     IF @Id IS NOT NULL AND @RowVer IS NULL
@@ -663,7 +731,7 @@ BEGIN
 
     IF @Id IS NULL
     BEGIN
-        INSERT dbo.Articles (Slug, Title, TitleUnaccent, Summary, ContentJson, CoverImageUrl, LocationId, GeoPoint, AuthorId, CategoryId, IsFeatured, ReviewJson)
+        INSERT dbo.Articles_vch (Slug, Title, TitleUnaccent, Summary, ContentJson, CoverImageUrl, LocationId, GeoPoint, AuthorId, CategoryId, IsFeatured, ReviewJson)
         VALUES (@Slug, @Title, @TitleUnaccent, @Summary, @ContentJson, @CoverImageUrl, @LocationId, @Geo, @EditorId, @CategoryId, COALESCE(@IsFeatured, 0), @ReviewJson);
 
         SET @Id = SCOPE_IDENTITY();
@@ -673,7 +741,7 @@ BEGIN
     BEGIN
         DECLARE @ExistingReview NVARCHAR(MAX), @CurrentStatus TINYINT, @CurrentVersion BIGINT;
         SELECT @ExistingReview = ReviewJson, @CurrentStatus = Status, @CurrentVersion = EditVersion
-        FROM dbo.Articles WITH (UPDLOCK)
+        FROM dbo.Articles_vch WITH (UPDLOCK)
         WHERE Id = @Id;
 
         IF @CurrentStatus IS NULL
@@ -689,7 +757,7 @@ BEGIN
                 OR NOT EXISTS (SELECT 1 FROM OPENJSON(@ContentJson)))
             THROW 50400, N'Bài review công khai cần có nội dung và ít nhất một nguồn tham khảo', 1;
 
-        UPDATE dbo.Articles
+        UPDATE dbo.Articles_vch
         SET Slug          = @Slug,
             Title         = @Title,
             TitleUnaccent = @TitleUnaccent,
@@ -707,11 +775,11 @@ BEGIN
         WHERE Id = @Id;
     END
 
-    INSERT dbo.ArticleRevisions (ArticleId, Version, Title, ContentJson, EditorId, ChangeNote, IsPublicNote, ReviewJson)
+    INSERT dbo.ArticleRevisions_vch (ArticleId, Version, Title, ContentJson, EditorId, ChangeNote, IsPublicNote, ReviewJson)
     VALUES (@Id, @Version, @Title, @ContentJson, @EditorId, @ChangeNote, @IsPublicNote, @ReviewJson);
 
     SELECT Id, Slug, Version, CONVERT(BINARY(8), EditVersion) AS RowVer
-    FROM dbo.Articles
+    FROM dbo.Articles_vch
     WHERE Id = @Id;
     COMMIT;
 END
@@ -732,7 +800,7 @@ BEGIN
         THROW 50400, N'Danh sách địa điểm không đúng định dạng JSON', 1;
 
     DECLARE @Geo GEOGRAPHY;
-    SELECT @Geo = GeoPoint FROM dbo.Articles WHERE Id = @ArticleId;
+    SELECT @Geo = GeoPoint FROM dbo.Articles_vch WHERE Id = @ArticleId;
     IF @@ROWCOUNT = 0
         THROW 50404, N'Bài viết không tồn tại', 1;
 
@@ -749,19 +817,19 @@ BEGIN
     WHERE j.PlaceId IS NOT NULL
     GROUP BY j.PlaceId, j.Relation, j.Note;
 
-    IF EXISTS (SELECT 1 FROM @Items i WHERE NOT EXISTS (SELECT 1 FROM dbo.Places p WHERE p.Id = i.PlaceId))
+    IF EXISTS (SELECT 1 FROM @Items i WHERE NOT EXISTS (SELECT 1 FROM dbo.Places_vch p WHERE p.Id = i.PlaceId))
         THROW 50400, N'Có địa điểm không tồn tại', 1;
 
     BEGIN TRAN;
-        DELETE dbo.ArticlePlaces WHERE ArticleId = @ArticleId;
+        DELETE dbo.ArticlePlaces_vch WHERE ArticleId = @ArticleId;
 
-        INSERT dbo.ArticlePlaces (ArticleId, PlaceId, Relation, DistanceKm, Note, Position)
+        INSERT dbo.ArticlePlaces_vch (ArticleId, PlaceId, Relation, DistanceKm, Note, Position)
         SELECT
             @ArticleId, i.PlaceId, i.Relation,
             CASE WHEN @Geo IS NULL THEN NULL ELSE ROUND(p.GeoPoint.STDistance(@Geo) / 1000.0, 1) END,
             i.Note, i.Position
         FROM @Items i
-        JOIN dbo.Places p ON p.Id = i.PlaceId;
+        JOIN dbo.Places_vch p ON p.Id = i.PlaceId;
     COMMIT;
 END
 GO
@@ -784,7 +852,7 @@ BEGIN
     BEGIN TRAN;
     DECLARE @CurrentStatus TINYINT, @CurrentVersion BIGINT, @ReviewJson NVARCHAR(MAX), @ContentJson NVARCHAR(MAX);
     SELECT @CurrentStatus = Status, @CurrentVersion = EditVersion, @ReviewJson = ReviewJson, @ContentJson = ContentJson
-    FROM dbo.Articles WITH (UPDLOCK) WHERE Id = @Id;
+    FROM dbo.Articles_vch WITH (UPDLOCK) WHERE Id = @Id;
 
     IF @CurrentStatus IS NULL
         THROW 50404, N'Bài viết không tồn tại', 1;
@@ -799,7 +867,7 @@ BEGIN
 
     IF @Status <> @CurrentStatus
     BEGIN
-        UPDATE dbo.Articles
+        UPDATE dbo.Articles_vch
         SET Status        = @Status,
             PublishedAt   = CASE WHEN @Status = 1 AND PublishedAt IS NULL THEN SYSUTCDATETIME() ELSE PublishedAt END,
             LastUpdatedAt = SYSUTCDATETIME(),
@@ -807,14 +875,14 @@ BEGIN
         WHERE Id = @Id;
 
         IF @Status = 1
-            INSERT dbo.Notifications (UserId, Type, PayloadJson)
+            INSERT dbo.Notifications_vch (UserId, Type, PayloadJson)
             SELECT b.UserId, 2, CONCAT(N'{"articleId":', @Id, N'}')
-            FROM dbo.Bookmarks b
+            FROM dbo.Bookmarks_vch b
             WHERE b.ArticleId = @Id AND b.UserId <> @EditorId;
     END
 
     SELECT Id, Status, PublishedAt, LastUpdatedAt, CONVERT(BINARY(8), EditVersion) AS RowVer
-    FROM dbo.Articles
+    FROM dbo.Articles_vch
     WHERE Id = @Id;
     COMMIT;
 END
@@ -827,7 +895,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SELECT CONVERT(BIT, CASE WHEN EXISTS (
-        SELECT 1 FROM dbo.Bookmarks WHERE UserId = @UserId AND ArticleId = @ArticleId
+        SELECT 1 FROM dbo.Bookmarks_vch WHERE UserId = @UserId AND ArticleId = @ArticleId
     ) THEN 1 ELSE 0 END);
 END
 GO
@@ -842,15 +910,15 @@ BEGIN
     SET XACT_ABORT ON;
 
     IF @Saved = 0
-        DELETE dbo.Bookmarks WHERE UserId = @UserId AND ArticleId = @ArticleId;
+        DELETE dbo.Bookmarks_vch WHERE UserId = @UserId AND ArticleId = @ArticleId;
     ELSE
     BEGIN
         BEGIN TRAN;
-        IF NOT EXISTS (SELECT 1 FROM dbo.Articles WITH (HOLDLOCK) WHERE Id = @ArticleId AND Status = 1)
+        IF NOT EXISTS (SELECT 1 FROM dbo.Articles_vch WITH (HOLDLOCK) WHERE Id = @ArticleId AND Status = 1)
             THROW 50404, N'Không tìm thấy bài viết', 1;
 
-        IF NOT EXISTS (SELECT 1 FROM dbo.Bookmarks WITH (UPDLOCK, HOLDLOCK) WHERE UserId = @UserId AND ArticleId = @ArticleId)
-            INSERT dbo.Bookmarks (UserId, ArticleId) VALUES (@UserId, @ArticleId);
+        IF NOT EXISTS (SELECT 1 FROM dbo.Bookmarks_vch WITH (UPDLOCK, HOLDLOCK) WHERE UserId = @UserId AND ArticleId = @ArticleId)
+            INSERT dbo.Bookmarks_vch (UserId, ArticleId) VALUES (@UserId, @ArticleId);
         COMMIT;
     END
 END
@@ -863,7 +931,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SELECT Id, Name, Slug, Description, SortOrder, IsActive, IsReviewCategory
-    FROM dbo.Categories
+    FROM dbo.Categories_vch
     WHERE (@IncludeInactive = 1 OR IsActive = 1) AND (@Slug IS NULL OR Slug = @Slug)
     ORDER BY SortOrder, Id;
 END
@@ -883,13 +951,13 @@ BEGIN
 
     BEGIN TRY
         IF @Id IS NULL
-            INSERT dbo.Categories (Name, Slug, Description, SortOrder, IsActive, IsReviewCategory)
+            INSERT dbo.Categories_vch (Name, Slug, Description, SortOrder, IsActive, IsReviewCategory)
             OUTPUT inserted.Id, inserted.Name, inserted.Slug, inserted.Description, inserted.SortOrder, inserted.IsActive, inserted.IsReviewCategory
             VALUES (@Name, @Slug, @Description, @SortOrder, @IsActive, COALESCE(@IsReviewCategory, 0));
         ELSE
         BEGIN
             -- Giữ nguyên slug khi đổi tên để đường dẫn đã chia sẻ tiếp tục hoạt động.
-            UPDATE dbo.Categories
+            UPDATE dbo.Categories_vch
             SET Name = @Name, Description = @Description, SortOrder = @SortOrder, IsActive = @IsActive,
                 IsReviewCategory = COALESCE(@IsReviewCategory, IsReviewCategory)
             OUTPUT inserted.Id, inserted.Name, inserted.Slug, inserted.Description, inserted.SortOrder, inserted.IsActive, inserted.IsReviewCategory
@@ -915,7 +983,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    INSERT dbo.RefreshTokens (UserId, TokenHash, ExpiresAt)
+    INSERT dbo.RefreshTokens_vch (UserId, TokenHash, ExpiresAt)
     VALUES (@UserId, @TokenHash, @ExpiresAt);
 END
 GO
@@ -927,7 +995,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    UPDATE dbo.RefreshTokens
+    UPDATE dbo.RefreshTokens_vch
     SET RevokedAt = SYSUTCDATETIME()
     WHERE TokenHash = @TokenHash AND RevokedAt IS NULL;
 END
@@ -947,7 +1015,7 @@ BEGIN
     DECLARE @UserId BIGINT, @ExpiresAt DATETIME2(3), @RevokedAt DATETIME2(3);
 
     SELECT @UserId = UserId, @ExpiresAt = ExpiresAt, @RevokedAt = RevokedAt
-    FROM dbo.RefreshTokens
+    FROM dbo.RefreshTokens_vch
     WHERE TokenHash = @TokenHash;
 
     IF @UserId IS NULL
@@ -956,7 +1024,7 @@ BEGIN
     IF @RevokedAt IS NOT NULL
     BEGIN
         IF DATEDIFF(SECOND, @RevokedAt, SYSUTCDATETIME()) > 30
-            UPDATE dbo.RefreshTokens
+            UPDATE dbo.RefreshTokens_vch
             SET RevokedAt = SYSUTCDATETIME()
             WHERE UserId = @UserId AND RevokedAt IS NULL;
 
@@ -966,15 +1034,15 @@ BEGIN
     IF @ExpiresAt < SYSUTCDATETIME()
         THROW 50401, N'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại', 1;
 
-    IF NOT EXISTS (SELECT 1 FROM dbo.Users WHERE Id = @UserId AND IsActive = 1)
+    IF NOT EXISTS (SELECT 1 FROM dbo.Users_vch WHERE Id = @UserId AND IsActive = 1)
         THROW 50403, N'Tài khoản đã bị khoá', 1;
 
     BEGIN TRAN;
-        UPDATE dbo.RefreshTokens
+        UPDATE dbo.RefreshTokens_vch
         SET RevokedAt = SYSUTCDATETIME(), ReplacedByHash = @NewTokenHash
         WHERE TokenHash = @TokenHash;
 
-        INSERT dbo.RefreshTokens (UserId, TokenHash, ExpiresAt)
+        INSERT dbo.RefreshTokens_vch (UserId, TokenHash, ExpiresAt)
         VALUES (@UserId, @NewTokenHash, @NewExpiresAt);
     COMMIT;
 
@@ -994,22 +1062,22 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    IF EXISTS (SELECT 1 FROM dbo.Users WHERE Email = @Email)
+    IF EXISTS (SELECT 1 FROM dbo.Users_vch WHERE Email = @Email)
         THROW 50409, N'Email này đã được sử dụng', 1;
 
-    DECLARE @RoleId INT = (SELECT Id FROM dbo.Roles WHERE Code = @RoleCode);
+    DECLARE @RoleId INT = (SELECT Id FROM dbo.Roles_vch WHERE Code = @RoleCode);
     IF @RoleId IS NULL
         THROW 50400, N'Vai trò không hợp lệ', 1;
 
     DECLARE @UserId BIGINT;
 
     BEGIN TRAN;
-        INSERT dbo.Users (Email, PasswordHash, DisplayName)
+        INSERT dbo.Users_vch (Email, PasswordHash, DisplayName)
         VALUES (@Email, @PasswordHash, @DisplayName);
 
         SET @UserId = SCOPE_IDENTITY();
 
-        INSERT dbo.UserRoles (UserId, RoleId) VALUES (@UserId, @RoleId);
+        INSERT dbo.UserRoles_vch (UserId, RoleId) VALUES (@UserId, @RoleId);
     COMMIT;
 
     SELECT @UserId AS Id;
@@ -1024,7 +1092,7 @@ BEGIN
     SET NOCOUNT ON;
 
     SELECT Id, Email, PasswordHash, DisplayName, AvatarUrl, IsActive
-    FROM dbo.Users
+    FROM dbo.Users_vch
     WHERE Email = @Email;
 END
 GO
@@ -1037,7 +1105,7 @@ BEGIN
     SET NOCOUNT ON;
 
     SELECT Id, Email, DisplayName, AvatarUrl, IsActive, CreatedAt, LastLoginAt
-    FROM dbo.Users
+    FROM dbo.Users_vch
     WHERE Id = @UserId;
 END
 GO
@@ -1050,9 +1118,9 @@ BEGIN
     SET NOCOUNT ON;
 
     SELECT DISTINCT p.Code
-    FROM dbo.UserRoles ur
-    JOIN dbo.RolePermissions rp ON rp.RoleId = ur.RoleId
-    JOIN dbo.Permissions p      ON p.Id = rp.PermissionId
+    FROM dbo.UserRoles_vch ur
+    JOIN dbo.RolePermissions_vch rp ON rp.RoleId = ur.RoleId
+    JOIN dbo.Permissions_vch p      ON p.Id = rp.PermissionId
     WHERE ur.UserId = @UserId;
 END
 GO
@@ -1065,8 +1133,8 @@ BEGIN
     SET NOCOUNT ON;
 
     SELECT r.Code
-    FROM dbo.UserRoles ur
-    JOIN dbo.Roles r ON r.Id = ur.RoleId
+    FROM dbo.UserRoles_vch ur
+    JOIN dbo.Roles_vch r ON r.Id = ur.RoleId
     WHERE ur.UserId = @UserId
     ORDER BY r.Id;
 END
@@ -1079,7 +1147,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    UPDATE dbo.Users SET LastLoginAt = SYSUTCDATETIME() WHERE Id = @UserId;
+    UPDATE dbo.Users_vch SET LastLoginAt = SYSUTCDATETIME() WHERE Id = @UserId;
 END
 GO
 -- >>> procedures/comments/usp_Comment_Create.sql
@@ -1095,7 +1163,7 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;   -- có lỗi là huỷ toàn bộ transaction
 
-    IF NOT EXISTS (SELECT 1 FROM dbo.Articles WHERE Id = @ArticleId AND Status = 1)
+    IF NOT EXISTS (SELECT 1 FROM dbo.Articles_vch WHERE Id = @ArticleId AND Status = 1)
         THROW 50404, N'Bài viết không tồn tại', 1;
 
     IF LEN(LTRIM(RTRIM(@Content))) = 0
@@ -1106,7 +1174,7 @@ BEGIN
     IF @ParentId IS NOT NULL
     BEGIN
         SELECT @RootId = COALESCE(ParentId, Id), @ReplyToUser = UserId
-        FROM dbo.Comments
+        FROM dbo.Comments_vch
         WHERE Id = @ParentId AND ArticleId = @ArticleId AND Status = 1;
 
         IF @RootId IS NULL
@@ -1116,18 +1184,18 @@ BEGIN
     DECLARE @Id BIGINT;
 
     BEGIN TRAN;
-        INSERT dbo.Comments (ArticleId, UserId, ParentId, Content)
+        INSERT dbo.Comments_vch (ArticleId, UserId, ParentId, Content)
         VALUES (@ArticleId, @UserId, @RootId, @Content);
 
         SET @Id = SCOPE_IDENTITY();
 
-        UPDATE dbo.Articles SET CommentCount = CommentCount + 1 WHERE Id = @ArticleId;
+        UPDATE dbo.Articles_vch SET CommentCount = CommentCount + 1 WHERE Id = @ArticleId;
 
         IF @RootId IS NOT NULL
-            UPDATE dbo.Comments SET ReplyCount = ReplyCount + 1 WHERE Id = @RootId;
+            UPDATE dbo.Comments_vch SET ReplyCount = ReplyCount + 1 WHERE Id = @RootId;
 
         IF @ReplyToUser IS NOT NULL AND @ReplyToUser <> @UserId
-            INSERT dbo.Notifications (UserId, Type, PayloadJson)
+            INSERT dbo.Notifications_vch (UserId, Type, PayloadJson)
             VALUES (@ReplyToUser, 1, CONCAT(N'{"articleId":', @ArticleId, N',"commentId":', @Id, N'}'));
     COMMIT;
 
@@ -1136,8 +1204,8 @@ BEGIN
         c.Id, c.ParentId, c.Content, c.Status, c.LikeCount, c.ReplyCount, c.CreatedAt, c.EditedAt,
         u.Id AS UserId, u.DisplayName, u.AvatarUrl,
         CAST(0 AS BIT) AS LikedByMe
-    FROM dbo.Comments c
-    JOIN dbo.Users u ON u.Id = c.UserId
+    FROM dbo.Comments_vch c
+    JOIN dbo.Users_vch u ON u.Id = c.UserId
     WHERE c.Id = @Id;
 END
 GO
@@ -1155,7 +1223,7 @@ BEGIN
     DECLARE @OwnerId BIGINT, @ArticleId BIGINT, @ParentId BIGINT, @Status TINYINT;
 
     SELECT @OwnerId = UserId, @ArticleId = ArticleId, @ParentId = ParentId, @Status = Status
-    FROM dbo.Comments
+    FROM dbo.Comments_vch
     WHERE Id = @CommentId;
 
     IF @OwnerId IS NULL OR @Status = 3
@@ -1165,7 +1233,7 @@ BEGIN
         THROW 50403, N'Bạn không có quyền xoá bình luận này', 1;
 
     BEGIN TRAN;
-        UPDATE dbo.Comments SET @Status = Status, Status = 3
+        UPDATE dbo.Comments_vch SET @Status = Status, Status = 3
         WHERE Id = @CommentId AND Status <> 3;
 
         IF @@ROWCOUNT = 0
@@ -1173,11 +1241,11 @@ BEGIN
 
         IF @Status = 1
         BEGIN
-            UPDATE dbo.Articles SET CommentCount = CommentCount - 1
+            UPDATE dbo.Articles_vch SET CommentCount = CommentCount - 1
             WHERE Id = @ArticleId AND CommentCount > 0;
 
             IF @ParentId IS NOT NULL
-                UPDATE dbo.Comments SET ReplyCount = ReplyCount - 1
+                UPDATE dbo.Comments_vch SET ReplyCount = ReplyCount - 1
                 WHERE Id = @ParentId AND ReplyCount > 0;
         END
     COMMIT;
@@ -1202,7 +1270,7 @@ BEGIN
 
     INSERT @Roots (Id)
     SELECT TOP (@PageSize) c.Id
-    FROM dbo.Comments c
+    FROM dbo.Comments_vch c
     WHERE c.ArticleId = @ArticleId
       AND c.ParentId IS NULL
       AND (c.Status = 1 OR (c.Status = 3 AND c.ReplyCount > 0))
@@ -1215,24 +1283,24 @@ BEGIN
         CASE WHEN c.Status = 3 THEN N'' ELSE c.Content END AS Content,
         c.Status, c.LikeCount, c.ReplyCount, c.CreatedAt, c.EditedAt,
         u.Id AS UserId, u.DisplayName, u.AvatarUrl,
-        CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.CommentReactions cr
+        CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.CommentReactions_vch cr
                                WHERE cr.CommentId = c.Id AND cr.UserId = @ViewerId)
                   THEN 1 ELSE 0 END AS BIT) AS LikedByMe
-    FROM dbo.Comments c
+    FROM dbo.Comments_vch c
     JOIN @Roots r       ON r.Id = c.Id
-    JOIN dbo.Users u    ON u.Id = c.UserId
+    JOIN dbo.Users_vch u    ON u.Id = c.UserId
     ORDER BY c.Id DESC;
 
     -- 2. Câu trả lời
     SELECT
         c.Id, c.ParentId, c.Content, c.Status, c.LikeCount, c.ReplyCount, c.CreatedAt, c.EditedAt,
         u.Id AS UserId, u.DisplayName, u.AvatarUrl,
-        CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.CommentReactions cr
+        CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.CommentReactions_vch cr
                                WHERE cr.CommentId = c.Id AND cr.UserId = @ViewerId)
                   THEN 1 ELSE 0 END AS BIT) AS LikedByMe
-    FROM dbo.Comments c
+    FROM dbo.Comments_vch c
     JOIN @Roots r    ON r.Id = c.ParentId
-    JOIN dbo.Users u ON u.Id = c.UserId
+    JOIN dbo.Users_vch u ON u.Id = c.UserId
     WHERE c.Status = 1
     ORDER BY c.Id ASC;
 END
@@ -1248,9 +1316,9 @@ BEGIN
         c.Id, c.ParentId, c.Content, c.CreatedAt, c.LikeCount,
         a.Title AS ArticleTitle, a.Slug AS ArticleSlug, a.Status AS ArticleStatus,
         u.DisplayName
-    FROM dbo.Comments c
-    JOIN dbo.Articles a ON a.Id = c.ArticleId
-    JOIN dbo.Users u ON u.Id = c.UserId
+    FROM dbo.Comments_vch c
+    JOIN dbo.Articles_vch a ON a.Id = c.ArticleId
+    JOIN dbo.Users_vch u ON u.Id = c.UserId
     WHERE c.Status = 1 AND (@BeforeId IS NULL OR c.Id < @BeforeId)
     ORDER BY c.Id DESC;
 END
@@ -1265,29 +1333,29 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    IF NOT EXISTS (SELECT 1 FROM dbo.Comments WHERE Id = @CommentId AND Status = 1)
+    IF NOT EXISTS (SELECT 1 FROM dbo.Comments_vch WHERE Id = @CommentId AND Status = 1)
         THROW 50404, N'Bình luận không tồn tại', 1;
 
     DECLARE @Liked BIT;
 
     BEGIN TRAN;
-        IF EXISTS (SELECT 1 FROM dbo.CommentReactions WITH (UPDLOCK, SERIALIZABLE)
+        IF EXISTS (SELECT 1 FROM dbo.CommentReactions_vch WITH (UPDLOCK, SERIALIZABLE)
                    WHERE CommentId = @CommentId AND UserId = @UserId)
         BEGIN
-            DELETE dbo.CommentReactions WHERE CommentId = @CommentId AND UserId = @UserId;
-            UPDATE dbo.Comments SET LikeCount = LikeCount - 1 WHERE Id = @CommentId AND LikeCount > 0;
+            DELETE dbo.CommentReactions_vch WHERE CommentId = @CommentId AND UserId = @UserId;
+            UPDATE dbo.Comments_vch SET LikeCount = LikeCount - 1 WHERE Id = @CommentId AND LikeCount > 0;
             SET @Liked = 0;
         END
         ELSE
         BEGIN
-            INSERT dbo.CommentReactions (CommentId, UserId) VALUES (@CommentId, @UserId);
-            UPDATE dbo.Comments SET LikeCount = LikeCount + 1 WHERE Id = @CommentId;
+            INSERT dbo.CommentReactions_vch (CommentId, UserId) VALUES (@CommentId, @UserId);
+            UPDATE dbo.Comments_vch SET LikeCount = LikeCount + 1 WHERE Id = @CommentId;
             SET @Liked = 1;
         END
     COMMIT;
 
     SELECT LikeCount, @Liked AS LikedByMe
-    FROM dbo.Comments
+    FROM dbo.Comments_vch
     WHERE Id = @CommentId;
 END
 GO
@@ -1299,7 +1367,7 @@ BEGIN
     SET NOCOUNT ON;
 
     SELECT Id, ParentId, Name, Slug, Type, Latitude, Longitude
-    FROM dbo.Locations
+    FROM dbo.Locations_vch
     ORDER BY Type, SortOrder, Name;
 END
 GO
@@ -1325,7 +1393,7 @@ BEGIN
         Id, Type, Name, Slug, Address, StarRating, PriceFrom, PriceTo, BookingUrl,
         GeoPoint.Lat AS Latitude, GeoPoint.Long AS Longitude,
         ROUND(GeoPoint.STDistance(@P) / 1000.0, 1) AS DistanceKm
-    FROM dbo.Places
+    FROM dbo.Places_vch
     WHERE IsActive = 1
       AND (@Type IS NULL OR Type = @Type)
       AND GeoPoint.STDistance(@P) <= @RadiusKm * 1000
@@ -1344,14 +1412,14 @@ BEGIN
     SELECT
         a.RatingAvg   AS Average,
         a.RatingCount AS [Count],
-        (SELECT r2.Score FROM dbo.Ratings r2 WHERE r2.ArticleId = a.Id AND r2.UserId = @UserId) AS MyScore,
+        (SELECT r2.Score FROM dbo.Ratings_vch r2 WHERE r2.ArticleId = a.Id AND r2.UserId = @UserId) AS MyScore,
         ISNULL(SUM(CASE WHEN r.Score = 1 THEN 1 ELSE 0 END), 0) AS Star1,
         ISNULL(SUM(CASE WHEN r.Score = 2 THEN 1 ELSE 0 END), 0) AS Star2,
         ISNULL(SUM(CASE WHEN r.Score = 3 THEN 1 ELSE 0 END), 0) AS Star3,
         ISNULL(SUM(CASE WHEN r.Score = 4 THEN 1 ELSE 0 END), 0) AS Star4,
         ISNULL(SUM(CASE WHEN r.Score = 5 THEN 1 ELSE 0 END), 0) AS Star5
-    FROM dbo.Articles a
-    LEFT JOIN dbo.Ratings r ON r.ArticleId = a.Id
+    FROM dbo.Articles_vch a
+    LEFT JOIN dbo.Ratings_vch r ON r.ArticleId = a.Id
     WHERE a.Id = @ArticleId
     GROUP BY a.Id, a.RatingAvg, a.RatingCount;
 END
@@ -1370,25 +1438,25 @@ BEGIN
     IF @Score NOT BETWEEN 1 AND 5
         THROW 50400, N'Điểm phải từ 1 đến 5', 1;
 
-    IF NOT EXISTS (SELECT 1 FROM dbo.Articles WHERE Id = @ArticleId AND Status = 1)
+    IF NOT EXISTS (SELECT 1 FROM dbo.Articles_vch WHERE Id = @ArticleId AND Status = 1)
         THROW 50404, N'Bài viết không tồn tại', 1;
 
     BEGIN TRAN;
-        UPDATE dbo.Ratings WITH (UPDLOCK, SERIALIZABLE)
+        UPDATE dbo.Ratings_vch WITH (UPDLOCK, SERIALIZABLE)
         SET Score = @Score, UpdatedAt = SYSUTCDATETIME()
         WHERE ArticleId = @ArticleId AND UserId = @UserId;
 
         IF @@ROWCOUNT = 0
-            INSERT dbo.Ratings (ArticleId, UserId, Score) VALUES (@ArticleId, @UserId, @Score);
+            INSERT dbo.Ratings_vch (ArticleId, UserId, Score) VALUES (@ArticleId, @UserId, @Score);
 
         UPDATE a
         SET RatingCount = s.Cnt,
             RatingAvg   = s.AvgScore
-        FROM dbo.Articles a
+        FROM dbo.Articles_vch a
         CROSS APPLY (
             SELECT COUNT(*) AS Cnt,
                    CAST(ISNULL(AVG(CAST(r.Score AS DECIMAL(5,2))), 0) AS DECIMAL(3,2)) AS AvgScore
-            FROM dbo.Ratings r
+            FROM dbo.Ratings_vch r
             WHERE r.ArticleId = a.Id
         ) s
         WHERE a.Id = @ArticleId;
@@ -1407,10 +1475,10 @@ BEGIN
     SELECT
         r.Id, r.Code, r.Name,
         (SELECT STRING_AGG(p.Code, ',') WITHIN GROUP (ORDER BY p.Id)
-         FROM dbo.RolePermissions rp
-         JOIN dbo.Permissions p ON p.Id = rp.PermissionId
+         FROM dbo.RolePermissions_vch rp
+         JOIN dbo.Permissions_vch p ON p.Id = rp.PermissionId
          WHERE rp.RoleId = r.Id) AS Permissions
-    FROM dbo.Roles r
+    FROM dbo.Roles_vch r
     ORDER BY r.Id;
 END
 GO
@@ -1432,11 +1500,11 @@ BEGIN
     SELECT
         u.Id, u.Email, u.DisplayName, u.IsActive, u.CreatedAt, u.LastLoginAt,
         (SELECT STRING_AGG(r.Code, ',') WITHIN GROUP (ORDER BY r.Id)
-         FROM dbo.UserRoles ur
-         JOIN dbo.Roles r ON r.Id = ur.RoleId
+         FROM dbo.UserRoles_vch ur
+         JOIN dbo.Roles_vch r ON r.Id = ur.RoleId
          WHERE ur.UserId = u.Id) AS Roles,
         COUNT(*) OVER () AS TotalCount
-    FROM dbo.Users u
+    FROM dbo.Users_vch u
     WHERE @Search IS NULL
        OR u.Email LIKE N'%' + @Search + N'%'
        OR u.DisplayName LIKE N'%' + @Search + N'%'
@@ -1456,17 +1524,17 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    IF NOT EXISTS (SELECT 1 FROM dbo.Users WHERE Id = @UserId)
+    IF NOT EXISTS (SELECT 1 FROM dbo.Users_vch WHERE Id = @UserId)
         THROW 50404, N'Người dùng không tồn tại', 1;
 
     IF @UserId = @ActorId AND @IsActive = 0
         THROW 50400, N'Không thể tự khoá tài khoản của chính mình', 1;
 
     BEGIN TRAN;
-        UPDATE dbo.Users SET IsActive = @IsActive WHERE Id = @UserId;
+        UPDATE dbo.Users_vch SET IsActive = @IsActive WHERE Id = @UserId;
 
         IF @IsActive = 0
-            UPDATE dbo.RefreshTokens
+            UPDATE dbo.RefreshTokens_vch
             SET RevokedAt = SYSUTCDATETIME()
             WHERE UserId = @UserId AND RevokedAt IS NULL;
     COMMIT;
@@ -1484,7 +1552,7 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    IF NOT EXISTS (SELECT 1 FROM dbo.Users WHERE Id = @UserId)
+    IF NOT EXISTS (SELECT 1 FROM dbo.Users_vch WHERE Id = @UserId)
         THROW 50404, N'Người dùng không tồn tại', 1;
 
     DECLARE @Codes TABLE (Code VARCHAR(50) PRIMARY KEY);
@@ -1497,18 +1565,18 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM @Codes)
         THROW 50400, N'Người dùng phải có ít nhất một vai trò', 1;
 
-    IF EXISTS (SELECT 1 FROM @Codes c WHERE NOT EXISTS (SELECT 1 FROM dbo.Roles r WHERE r.Code = c.Code))
+    IF EXISTS (SELECT 1 FROM @Codes c WHERE NOT EXISTS (SELECT 1 FROM dbo.Roles_vch r WHERE r.Code = c.Code))
         THROW 50400, N'Có vai trò không tồn tại', 1;
 
     IF @UserId = @ActorId AND NOT EXISTS (SELECT 1 FROM @Codes WHERE Code = 'admin')
         THROW 50400, N'Không thể tự bỏ quyền admin của chính mình', 1;
 
     BEGIN TRAN;
-        DELETE dbo.UserRoles WHERE UserId = @UserId;
+        DELETE dbo.UserRoles_vch WHERE UserId = @UserId;
 
-        INSERT dbo.UserRoles (UserId, RoleId)
+        INSERT dbo.UserRoles_vch (UserId, RoleId)
         SELECT @UserId, r.Id
-        FROM dbo.Roles r
+        FROM dbo.Roles_vch r
         JOIN @Codes c ON c.Code = r.Code;
     COMMIT;
 END
@@ -1520,7 +1588,7 @@ GO
 -- =============================================================
 SET NOCOUNT ON;
 
-MERGE dbo.Roles AS t
+MERGE dbo.Roles_vch AS t
 USING (VALUES
     ('user',      N'Người dùng'),
     ('moderator', N'Kiểm duyệt viên'),
@@ -1530,7 +1598,7 @@ USING (VALUES
 ON t.Code = s.Code
 WHEN NOT MATCHED THEN INSERT (Code, Name) VALUES (s.Code, s.Name);
 
-MERGE dbo.Permissions AS t
+MERGE dbo.Permissions_vch AS t
 USING (VALUES
     ('article.manage',   N'Tạo, sửa bài viết'),
     ('article.publish',  N'Xuất bản, gỡ bài viết'),
@@ -1542,7 +1610,7 @@ ON t.Code = s.Code
 WHEN NOT MATCHED THEN INSERT (Code, Name) VALUES (s.Code, s.Name);
 
 -- Ma trận vai trò - quyền
-MERGE dbo.RolePermissions AS t
+MERGE dbo.RolePermissions_vch AS t
 USING (
     SELECT r.Id AS RoleId, p.Id AS PermissionId
     FROM (VALUES
@@ -1556,8 +1624,8 @@ USING (
         ('admin',     'comment.moderate'),
         ('admin',     'user.manage')
     ) AS m (RoleCode, PermissionCode)
-    JOIN dbo.Roles r       ON r.Code = m.RoleCode
-    JOIN dbo.Permissions p ON p.Code = m.PermissionCode
+    JOIN dbo.Roles_vch r       ON r.Code = m.RoleCode
+    JOIN dbo.Permissions_vch p ON p.Code = m.PermissionCode
 ) AS s
 ON t.RoleId = s.RoleId AND t.PermissionId = s.PermissionId
 WHEN NOT MATCHED THEN INSERT (RoleId, PermissionId) VALUES (s.RoleId, s.PermissionId);
@@ -1569,7 +1637,7 @@ GO
 -- =============================================================
 SET NOCOUNT ON;
 
-MERGE dbo.Locations AS t
+MERGE dbo.Locations_vch AS t
 USING (VALUES
     (N'Miền Bắc',                 'mien-bac',  1, NULL, NULL, 1),
     (N'Miền Trung và Tây Nguyên', 'mien-trung', 1, NULL, NULL, 2),
@@ -1580,7 +1648,7 @@ WHEN NOT MATCHED THEN
     INSERT (Name, Slug, Type, Latitude, Longitude, SortOrder)
     VALUES (s.Name, s.Slug, s.Type, s.Latitude, s.Longitude, s.SortOrder);
 
-MERGE dbo.Locations AS t
+MERGE dbo.Locations_vch AS t
 USING (
     SELECT d.Name, d.Slug, CAST(2 AS TINYINT) AS Type, d.Latitude, d.Longitude, d.SortOrder, p.Id AS ParentId
     FROM (VALUES
@@ -1598,7 +1666,7 @@ USING (
         (N'Phú Quốc',          'phu-quoc',    'mien-nam',   10.289900, 103.984000, 2),
         (N'Cần Thơ',           'can-tho',     'mien-nam',   10.045200, 105.746900, 3)
     ) AS d (Name, Slug, ParentSlug, Latitude, Longitude, SortOrder)
-    JOIN dbo.Locations p ON p.Slug = d.ParentSlug
+    JOIN dbo.Locations_vch p ON p.Slug = d.ParentSlug
 ) AS s
 ON t.Slug = s.Slug
 WHEN NOT MATCHED THEN
@@ -1612,11 +1680,11 @@ GO
 -- =============================================================
 SET NOCOUNT ON;
 
-DECLARE @DaLat INT = (SELECT Id FROM dbo.Locations WHERE Slug = 'da-lat');
+DECLARE @DaLat INT = (SELECT Id FROM dbo.Locations_vch WHERE Slug = 'da-lat');
 
 IF @DaLat IS NOT NULL
 BEGIN
-    MERGE dbo.Places AS t
+    MERGE dbo.Places_vch AS t
     USING (VALUES
         (CAST(1 AS TINYINT), N'[Mẫu] Khách sạn Đồi Thông',     'mau-khach-san-doi-thong',    N'Khu vực hồ Tuyền Lâm, Đà Lạt', 11.8960, 108.4280, CAST(4 AS TINYINT), 1200000, 2500000),
         (CAST(1 AS TINYINT), N'[Mẫu] Resort Mặt Hồ',           'mau-resort-mat-ho',          N'Khu vực hồ Tuyền Lâm, Đà Lạt', 11.8905, 108.4190, CAST(5 AS TINYINT), 3500000, 7000000),
@@ -1632,7 +1700,7 @@ BEGIN
 END
 GO
 -- >>> seed/0004_categories.sql
-INSERT dbo.Categories (Name, Slug, Description, SortOrder)
+INSERT dbo.Categories_vch (Name, Slug, Description, SortOrder)
 SELECT s.Name, s.Slug, s.Description, s.SortOrder
 FROM (VALUES
     (N'Điểm đến', 'diem-den', N'Từ những miền đất quen đến các điểm dừng chân ít người biết.', 10),
@@ -1641,10 +1709,10 @@ FROM (VALUES
     (N'Cẩm nang', 'cam-nang', N'Lịch trình, cách di chuyển và kinh nghiệm chuẩn bị cho chuyến đi.', 40),
     (N'Ở đâu', 'o-dau', N'Gợi ý lưu trú và những chốn nghỉ chân đáng nhớ.', 50)
 ) AS s (Name, Slug, Description, SortOrder)
-WHERE NOT EXISTS (SELECT 1 FROM dbo.Categories c WHERE c.Slug = s.Slug);
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Categories_vch c WHERE c.Slug = s.Slug);
 GO
 -- >>> seed/0005_review_categories.sql
-INSERT dbo.Categories (Name, Slug, Description, SortOrder, IsReviewCategory)
+INSERT dbo.Categories_vch (Name, Slug, Description, SortOrder, IsReviewCategory)
 SELECT s.Name, s.Slug, s.Description, s.SortOrder, 1
 FROM (VALUES
     (N'Công nghệ', 'cong-nghe', N'Thiết bị và phụ kiện cho công việc, học tập và giải trí.', 10),
@@ -1652,5 +1720,5 @@ FROM (VALUES
     (N'Làm đẹp', 'lam-dep', N'Sản phẩm chăm sóc cá nhân và làm đẹp.', 30),
     (N'Đời sống', 'doi-song', N'Đồ dùng thường ngày và những món đáng cân nhắc.', 40)
 ) AS s (Name, Slug, Description, SortOrder)
-WHERE NOT EXISTS (SELECT 1 FROM dbo.Categories c WHERE c.Slug = s.Slug);
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Categories_vch c WHERE c.Slug = s.Slug);
 GO

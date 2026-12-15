@@ -26,16 +26,16 @@ BEGIN
     IF ISJSON(@ContentJson) <> 1
         THROW 50400, N'Nội dung bài viết không đúng định dạng JSON', 1;
 
-    IF @LocationId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Locations WHERE Id = @LocationId)
+    IF @LocationId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Locations_vch WHERE Id = @LocationId)
         THROW 50400, N'Khu vực không tồn tại', 1;
 
     IF @Id IS NULL AND @ReviewJson IS NULL AND @LocationId IS NULL
         THROW 50400, N'Vui lòng chọn khu vực cho bài du lịch', 1;
 
-    IF @CategoryId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = @CategoryId)
+    IF @CategoryId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Categories_vch WHERE Id = @CategoryId)
         THROW 50400, N'Chuyên mục không tồn tại', 1;
 
-    IF EXISTS (SELECT 1 FROM dbo.Articles WHERE Slug = @Slug AND (@Id IS NULL OR Id <> @Id))
+    IF EXISTS (SELECT 1 FROM dbo.Articles_vch WHERE Slug = @Slug AND (@Id IS NULL OR Id <> @Id))
         THROW 50409, N'Đường dẫn (slug) này đã được dùng cho bài khác', 1;
 
     IF @Id IS NOT NULL AND @RowVer IS NULL
@@ -51,7 +51,7 @@ BEGIN
 
     IF @Id IS NULL
     BEGIN
-        INSERT dbo.Articles (Slug, Title, TitleUnaccent, Summary, ContentJson, CoverImageUrl, LocationId, GeoPoint, AuthorId, CategoryId, IsFeatured, ReviewJson)
+        INSERT dbo.Articles_vch (Slug, Title, TitleUnaccent, Summary, ContentJson, CoverImageUrl, LocationId, GeoPoint, AuthorId, CategoryId, IsFeatured, ReviewJson)
         VALUES (@Slug, @Title, @TitleUnaccent, @Summary, @ContentJson, @CoverImageUrl, @LocationId, @Geo, @EditorId, @CategoryId, COALESCE(@IsFeatured, 0), @ReviewJson);
 
         SET @Id = SCOPE_IDENTITY();
@@ -61,7 +61,7 @@ BEGIN
     BEGIN
         DECLARE @ExistingReview NVARCHAR(MAX), @CurrentStatus TINYINT, @CurrentVersion BIGINT;
         SELECT @ExistingReview = ReviewJson, @CurrentStatus = Status, @CurrentVersion = EditVersion
-        FROM dbo.Articles WITH (UPDLOCK)
+        FROM dbo.Articles_vch WITH (UPDLOCK)
         WHERE Id = @Id;
 
         IF @CurrentStatus IS NULL
@@ -77,7 +77,7 @@ BEGIN
                 OR NOT EXISTS (SELECT 1 FROM OPENJSON(@ContentJson)))
             THROW 50400, N'Bài review công khai cần có nội dung và ít nhất một nguồn tham khảo', 1;
 
-        UPDATE dbo.Articles
+        UPDATE dbo.Articles_vch
         SET Slug          = @Slug,
             Title         = @Title,
             TitleUnaccent = @TitleUnaccent,
@@ -95,11 +95,11 @@ BEGIN
         WHERE Id = @Id;
     END
 
-    INSERT dbo.ArticleRevisions (ArticleId, Version, Title, ContentJson, EditorId, ChangeNote, IsPublicNote, ReviewJson)
+    INSERT dbo.ArticleRevisions_vch (ArticleId, Version, Title, ContentJson, EditorId, ChangeNote, IsPublicNote, ReviewJson)
     VALUES (@Id, @Version, @Title, @ContentJson, @EditorId, @ChangeNote, @IsPublicNote, @ReviewJson);
 
     SELECT Id, Slug, Version, CONVERT(BINARY(8), EditVersion) AS RowVer
-    FROM dbo.Articles
+    FROM dbo.Articles_vch
     WHERE Id = @Id;
     COMMIT;
 END

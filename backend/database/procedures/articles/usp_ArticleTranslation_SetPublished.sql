@@ -12,8 +12,8 @@ BEGIN
 
     DECLARE @CurrentSourceVersion INT, @DraftSourceVersion INT, @CurrentRowVer BINARY(8), @ArticleStatus TINYINT;
     SELECT @CurrentSourceVersion = Version, @ArticleStatus = Status
-    FROM dbo.Articles WITH (UPDLOCK) WHERE Id = @ArticleId;
-    SELECT @DraftSourceVersion = DraftSourceVersion, @CurrentRowVer = RowVer FROM dbo.ArticleTranslations
+    FROM dbo.Articles_vch WITH (UPDLOCK) WHERE Id = @ArticleId;
+    SELECT @DraftSourceVersion = DraftSourceVersion, @CurrentRowVer = RowVer FROM dbo.ArticleTranslations_vch
     WHERE ArticleId = @ArticleId AND Language = @Language;
 
     IF @DraftSourceVersion IS NULL
@@ -25,7 +25,7 @@ BEGIN
     IF @IsPublished = 1 AND @DraftSourceVersion <> @CurrentSourceVersion
         THROW 50409, N'Bản dịch dựa trên phiên bản cũ của bài gốc. Hãy cập nhật và lưu lại.', 1;
 
-    UPDATE dbo.ArticleTranslations
+    UPDATE dbo.ArticleTranslations_vch
     SET PublishedTitle = CASE WHEN @IsPublished = 1 THEN DraftTitle END,
         PublishedSummary = CASE WHEN @IsPublished = 1 THEN DraftSummary END,
         PublishedContentJson = CASE WHEN @IsPublished = 1 THEN DraftContentJson END,

@@ -4,7 +4,7 @@
 -- =============================================================
 SET NOCOUNT ON;
 
-MERGE dbo.Roles AS t
+MERGE dbo.Roles_vch AS t
 USING (VALUES
     ('user',      N'Người dùng'),
     ('moderator', N'Kiểm duyệt viên'),
@@ -14,7 +14,7 @@ USING (VALUES
 ON t.Code = s.Code
 WHEN NOT MATCHED THEN INSERT (Code, Name) VALUES (s.Code, s.Name);
 
-MERGE dbo.Permissions AS t
+MERGE dbo.Permissions_vch AS t
 USING (VALUES
     ('article.manage',   N'Tạo, sửa bài viết'),
     ('article.publish',  N'Xuất bản, gỡ bài viết'),
@@ -26,7 +26,7 @@ ON t.Code = s.Code
 WHEN NOT MATCHED THEN INSERT (Code, Name) VALUES (s.Code, s.Name);
 
 -- Ma trận vai trò - quyền
-MERGE dbo.RolePermissions AS t
+MERGE dbo.RolePermissions_vch AS t
 USING (
     SELECT r.Id AS RoleId, p.Id AS PermissionId
     FROM (VALUES
@@ -40,8 +40,8 @@ USING (
         ('admin',     'comment.moderate'),
         ('admin',     'user.manage')
     ) AS m (RoleCode, PermissionCode)
-    JOIN dbo.Roles r       ON r.Code = m.RoleCode
-    JOIN dbo.Permissions p ON p.Code = m.PermissionCode
+    JOIN dbo.Roles_vch r       ON r.Code = m.RoleCode
+    JOIN dbo.Permissions_vch p ON p.Code = m.PermissionCode
 ) AS s
 ON t.RoleId = s.RoleId AND t.PermissionId = s.PermissionId
 WHEN NOT MATCHED THEN INSERT (RoleId, PermissionId) VALUES (s.RoleId, s.PermissionId);

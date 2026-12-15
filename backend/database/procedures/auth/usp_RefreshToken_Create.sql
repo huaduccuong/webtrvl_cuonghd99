@@ -7,6 +7,6 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    INSERT dbo.RefreshTokens (UserId, TokenHash, ExpiresAt)
+    INSERT dbo.RefreshTokens_vch (UserId, TokenHash, ExpiresAt)
     VALUES (@UserId, @TokenHash, @ExpiresAt);
 END

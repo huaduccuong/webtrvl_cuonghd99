@@ -6,6 +6,6 @@ BEGIN
     SET NOCOUNT ON;
     SELECT Language, DraftTitle AS Title, DraftSummary AS Summary, DraftContentJson AS ContentJson,
         DraftSourceVersion AS SourceVersion, PublishedSourceVersion, UpdatedAt, RowVer
-    FROM dbo.ArticleTranslations
+    FROM dbo.ArticleTranslations_vch
     WHERE ArticleId = @ArticleId AND Language = @Language;
 END

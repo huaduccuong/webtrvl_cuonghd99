@@ -4,7 +4,7 @@
 -- =============================================================
 SET NOCOUNT ON;
 
-MERGE dbo.Locations AS t
+MERGE dbo.Locations_vch AS t
 USING (VALUES
     (N'Miền Bắc',                 'mien-bac',  1, NULL, NULL, 1),
     (N'Miền Trung và Tây Nguyên', 'mien-trung', 1, NULL, NULL, 2),
@@ -15,7 +15,7 @@ WHEN NOT MATCHED THEN
     INSERT (Name, Slug, Type, Latitude, Longitude, SortOrder)
     VALUES (s.Name, s.Slug, s.Type, s.Latitude, s.Longitude, s.SortOrder);
 
-MERGE dbo.Locations AS t
+MERGE dbo.Locations_vch AS t
 USING (
     SELECT d.Name, d.Slug, CAST(2 AS TINYINT) AS Type, d.Latitude, d.Longitude, d.SortOrder, p.Id AS ParentId
     FROM (VALUES
@@ -33,7 +33,7 @@ USING (
         (N'Phú Quốc',          'phu-quoc',    'mien-nam',   10.289900, 103.984000, 2),
         (N'Cần Thơ',           'can-tho',     'mien-nam',   10.045200, 105.746900, 3)
     ) AS d (Name, Slug, ParentSlug, Latitude, Longitude, SortOrder)
-    JOIN dbo.Locations p ON p.Slug = d.ParentSlug
+    JOIN dbo.Locations_vch p ON p.Slug = d.ParentSlug
 ) AS s
 ON t.Slug = s.Slug
 WHEN NOT MATCHED THEN

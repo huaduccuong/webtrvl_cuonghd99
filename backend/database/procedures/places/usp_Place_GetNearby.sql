@@ -19,7 +19,7 @@ BEGIN
         Id, Type, Name, Slug, Address, StarRating, PriceFrom, PriceTo, BookingUrl,
         GeoPoint.Lat AS Latitude, GeoPoint.Long AS Longitude,
         ROUND(GeoPoint.STDistance(@P) / 1000.0, 1) AS DistanceKm
-    FROM dbo.Places
+    FROM dbo.Places_vch
     WHERE IsActive = 1
       AND (@Type IS NULL OR Type = @Type)
       AND GeoPoint.STDistance(@P) <= @RadiusKm * 1000

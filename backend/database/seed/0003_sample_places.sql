@@ -4,11 +4,11 @@
 -- =============================================================
 SET NOCOUNT ON;
 
-DECLARE @DaLat INT = (SELECT Id FROM dbo.Locations WHERE Slug = 'da-lat');
+DECLARE @DaLat INT = (SELECT Id FROM dbo.Locations_vch WHERE Slug = 'da-lat');
 
 IF @DaLat IS NOT NULL
 BEGIN
-    MERGE dbo.Places AS t
+    MERGE dbo.Places_vch AS t
     USING (VALUES
         (CAST(1 AS TINYINT), N'[Mẫu] Khách sạn Đồi Thông',     'mau-khach-san-doi-thong',    N'Khu vực hồ Tuyền Lâm, Đà Lạt', 11.8960, 108.4280, CAST(4 AS TINYINT), 1200000, 2500000),
         (CAST(1 AS TINYINT), N'[Mẫu] Resort Mặt Hồ',           'mau-resort-mat-ho',          N'Khu vực hồ Tuyền Lâm, Đà Lạt', 11.8905, 108.4190, CAST(5 AS TINYINT), 3500000, 7000000),

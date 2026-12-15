@@ -141,10 +141,19 @@ Quyền được kiểm tra ở **3 tầng**: frontend ẩn màn hình và nút 
 
 ## Làm việc với database
 
+### Quy ước đặt tên bảng SQL Server
+
+Dự án có 23 bảng nghiệp vụ và bảng theo dõi migration `dbo.SchemaVersions_vch`. Bản nâng cấp đổi tên các bảng trong schema `dbo`, tên PascalCase và hậu tố `_vch`. Bảng nghiệp vụ thường dùng danh từ số nhiều như `Users_vch`, `Articles_vch`, `Comments_vch`. Bảng liên kết ghép tên hai thực thể, chẳng hạn `UserRoles_vch` và `ArticleTags_vch`.
+
+- Mọi bảng mới do dự án quản lý, kể cả bảng liên kết và bảng kỹ thuật, dùng mẫu `dbo.<TênBảngPascalCase>_vch`. Hậu tố `_vch` luôn viết thường và xuất hiện đúng một lần ở cuối tên.
+- Dùng danh từ tiếng Anh mô tả dữ liệu. Ví dụ `dbo.Vouchers_vch` cho bảng voucher và `dbo.ArticleVouchers_vch` cho bảng liên kết bài viết với voucher.
+- Dùng tên đầy đủ `dbo.…_vch` trong migration, khóa ngoại, truy vấn, stored procedure và script seed tham chiếu bảng mới. Quy ước này áp dụng cho tên bảng.
+- Migration `0005_suffix_tables_vch.sql` đổi tên các bảng nghiệp vụ và giữ dữ liệu. Trình chạy migration đổi tên bảng lịch sử trước khi đọc lịch sử cũ.
+
 | Muốn | Làm |
 | --- | --- |
 | Thêm hoặc sửa stored procedure | Tạo hoặc sửa file trong `backend/database/procedures/<module>/`. API chạy lại `CREATE OR ALTER` mỗi lần khởi động |
-| Thêm bảng, cột, chỉ mục | Tạo file migration **mới** `backend/database/migrations/0002_ten_thay_doi.sql`. Không sửa file đã chạy: mỗi migration chỉ chạy một lần, lịch sử nằm trong `dbo.SchemaVersions` |
+| Thêm bảng, cột, chỉ mục | Tạo file migration **mới** `backend/database/migrations/0006_ten_thay_doi.sql`. Không sửa file đã chạy: mỗi migration chỉ chạy một lần, lịch sử nằm trong `dbo.SchemaVersions_vch` |
 | Thêm dữ liệu khởi tạo | Thêm file vào `backend/database/seed/`, viết sao cho chạy lại nhiều lần không bị trùng (dùng `MERGE` hoặc `IF NOT EXISTS`) |
 | Cập nhật file `create_database.sql` | `cd backend/database && python build_create_script.py` |
 

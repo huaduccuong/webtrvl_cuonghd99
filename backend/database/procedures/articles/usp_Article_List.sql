@@ -29,7 +29,7 @@ BEGIN
     DECLARE @LocationId INT = NULL;
     IF @LocationSlug IS NOT NULL AND @LocationSlug <> ''
     BEGIN
-        SELECT @LocationId = Id FROM dbo.Locations WHERE Slug = @LocationSlug;
+        SELECT @LocationId = Id FROM dbo.Locations_vch WHERE Slug = @LocationSlug;
         IF @LocationId IS NULL
             THROW 50404, N'Khu vực không tồn tại', 1;
     END
@@ -38,11 +38,11 @@ BEGIN
 
     SELECT a.Id, b.CreatedAt AS SavedAt
     INTO #Matches
-    FROM dbo.Articles a
-    LEFT JOIN dbo.Locations l ON l.Id = a.LocationId
-    LEFT JOIN dbo.Categories c ON c.Id = a.CategoryId
-    LEFT JOIN dbo.Bookmarks b ON b.ArticleId = a.Id AND b.UserId = @BookmarkUserId
-    LEFT JOIN dbo.ArticleTranslations tr ON tr.ArticleId = a.Id AND tr.Language = @Language AND tr.PublishedTitle IS NOT NULL
+    FROM dbo.Articles_vch a
+    LEFT JOIN dbo.Locations_vch l ON l.Id = a.LocationId
+    LEFT JOIN dbo.Categories_vch c ON c.Id = a.CategoryId
+    LEFT JOIN dbo.Bookmarks_vch b ON b.ArticleId = a.Id AND b.UserId = @BookmarkUserId
+    LEFT JOIN dbo.ArticleTranslations_vch tr ON tr.ArticleId = a.Id AND tr.Language = @Language AND tr.PublishedTitle IS NOT NULL
     WHERE (@Status IS NULL OR a.Status = @Status)
       AND (@LocationId IS NULL OR a.LocationId = @LocationId OR l.ParentId = @LocationId)
       AND (@CategorySlug IS NULL OR c.Slug = @CategorySlug)
@@ -76,11 +76,11 @@ BEGIN
         u.DisplayName AS AuthorName,
         CONVERT(BIT, CASE WHEN a.ReviewJson IS NULL THEN 0 ELSE 1 END) AS IsReview
     FROM #Matches m
-    JOIN dbo.Articles a ON a.Id = m.Id
-    LEFT JOIN dbo.Locations l ON l.Id = a.LocationId
-    JOIN dbo.Users u     ON u.Id = a.AuthorId
-    LEFT JOIN dbo.Categories c ON c.Id = a.CategoryId
-    LEFT JOIN dbo.ArticleTranslations tr ON tr.ArticleId = a.Id AND tr.Language = @Language AND tr.PublishedTitle IS NOT NULL
+    JOIN dbo.Articles_vch a ON a.Id = m.Id
+    LEFT JOIN dbo.Locations_vch l ON l.Id = a.LocationId
+    JOIN dbo.Users_vch u     ON u.Id = a.AuthorId
+    LEFT JOIN dbo.Categories_vch c ON c.Id = a.CategoryId
+    LEFT JOIN dbo.ArticleTranslations_vch tr ON tr.ArticleId = a.Id AND tr.Language = @Language AND tr.PublishedTitle IS NOT NULL
     WHERE @PublishedOnly = 0 OR a.Status = 1
     ORDER BY
         m.SavedAt DESC,

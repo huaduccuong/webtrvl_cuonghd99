@@ -16,7 +16,7 @@ BEGIN
 
     INSERT @Roots (Id)
     SELECT TOP (@PageSize) c.Id
-    FROM dbo.Comments c
+    FROM dbo.Comments_vch c
     WHERE c.ArticleId = @ArticleId
       AND c.ParentId IS NULL
       AND (c.Status = 1 OR (c.Status = 3 AND c.ReplyCount > 0))
@@ -29,24 +29,24 @@ BEGIN
         CASE WHEN c.Status = 3 THEN N'' ELSE c.Content END AS Content,
         c.Status, c.LikeCount, c.ReplyCount, c.CreatedAt, c.EditedAt,
         u.Id AS UserId, u.DisplayName, u.AvatarUrl,
-        CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.CommentReactions cr
+        CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.CommentReactions_vch cr
                                WHERE cr.CommentId = c.Id AND cr.UserId = @ViewerId)
                   THEN 1 ELSE 0 END AS BIT) AS LikedByMe
-    FROM dbo.Comments c
+    FROM dbo.Comments_vch c
     JOIN @Roots r       ON r.Id = c.Id
-    JOIN dbo.Users u    ON u.Id = c.UserId
+    JOIN dbo.Users_vch u    ON u.Id = c.UserId
     ORDER BY c.Id DESC;
 
     -- 2. Câu trả lời
     SELECT
         c.Id, c.ParentId, c.Content, c.Status, c.LikeCount, c.ReplyCount, c.CreatedAt, c.EditedAt,
         u.Id AS UserId, u.DisplayName, u.AvatarUrl,
-        CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.CommentReactions cr
+        CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.CommentReactions_vch cr
                                WHERE cr.CommentId = c.Id AND cr.UserId = @ViewerId)
                   THEN 1 ELSE 0 END AS BIT) AS LikedByMe
-    FROM dbo.Comments c
+    FROM dbo.Comments_vch c
     JOIN @Roots r    ON r.Id = c.ParentId
-    JOIN dbo.Users u ON u.Id = c.UserId
+    JOIN dbo.Users_vch u ON u.Id = c.UserId
     WHERE c.Status = 1
     ORDER BY c.Id ASC;
 END

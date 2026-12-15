@@ -15,11 +15,11 @@ BEGIN
     SELECT
         u.Id, u.Email, u.DisplayName, u.IsActive, u.CreatedAt, u.LastLoginAt,
         (SELECT STRING_AGG(r.Code, ',') WITHIN GROUP (ORDER BY r.Id)
-         FROM dbo.UserRoles ur
-         JOIN dbo.Roles r ON r.Id = ur.RoleId
+         FROM dbo.UserRoles_vch ur
+         JOIN dbo.Roles_vch r ON r.Id = ur.RoleId
          WHERE ur.UserId = u.Id) AS Roles,
         COUNT(*) OVER () AS TotalCount
-    FROM dbo.Users u
+    FROM dbo.Users_vch u
     WHERE @Search IS NULL
        OR u.Email LIKE N'%' + @Search + N'%'
        OR u.DisplayName LIKE N'%' + @Search + N'%'

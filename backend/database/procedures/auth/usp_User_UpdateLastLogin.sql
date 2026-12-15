@@ -5,5 +5,5 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    UPDATE dbo.Users SET LastLoginAt = SYSUTCDATETIME() WHERE Id = @UserId;
+    UPDATE dbo.Users_vch SET LastLoginAt = SYSUTCDATETIME() WHERE Id = @UserId;
 END

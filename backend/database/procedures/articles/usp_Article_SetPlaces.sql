@@ -13,7 +13,7 @@ BEGIN
         THROW 50400, N'Danh sách địa điểm không đúng định dạng JSON', 1;
 
     DECLARE @Geo GEOGRAPHY;
-    SELECT @Geo = GeoPoint FROM dbo.Articles WHERE Id = @ArticleId;
+    SELECT @Geo = GeoPoint FROM dbo.Articles_vch WHERE Id = @ArticleId;
     IF @@ROWCOUNT = 0
         THROW 50404, N'Bài viết không tồn tại', 1;
 
@@ -30,18 +30,18 @@ BEGIN
     WHERE j.PlaceId IS NOT NULL
     GROUP BY j.PlaceId, j.Relation, j.Note;
 
-    IF EXISTS (SELECT 1 FROM @Items i WHERE NOT EXISTS (SELECT 1 FROM dbo.Places p WHERE p.Id = i.PlaceId))
+    IF EXISTS (SELECT 1 FROM @Items i WHERE NOT EXISTS (SELECT 1 FROM dbo.Places_vch p WHERE p.Id = i.PlaceId))
         THROW 50400, N'Có địa điểm không tồn tại', 1;
 
     BEGIN TRAN;
-        DELETE dbo.ArticlePlaces WHERE ArticleId = @ArticleId;
+        DELETE dbo.ArticlePlaces_vch WHERE ArticleId = @ArticleId;
 
-        INSERT dbo.ArticlePlaces (ArticleId, PlaceId, Relation, DistanceKm, Note, Position)
+        INSERT dbo.ArticlePlaces_vch (ArticleId, PlaceId, Relation, DistanceKm, Note, Position)
         SELECT
             @ArticleId, i.PlaceId, i.Relation,
             CASE WHEN @Geo IS NULL THEN NULL ELSE ROUND(p.GeoPoint.STDistance(@Geo) / 1000.0, 1) END,
             i.Note, i.Position
         FROM @Items i
-        JOIN dbo.Places p ON p.Id = i.PlaceId;
+        JOIN dbo.Places_vch p ON p.Id = i.PlaceId;
     COMMIT;
 END

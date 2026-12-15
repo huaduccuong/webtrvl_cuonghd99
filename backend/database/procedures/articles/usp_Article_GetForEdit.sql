@@ -10,6 +10,6 @@ BEGIN
         a.LocationId, a.GeoPoint.Lat AS Latitude, a.GeoPoint.Long AS Longitude,
         a.CategoryId, a.IsFeatured, a.Status, a.Version, a.PublishedAt, a.LastUpdatedAt,
         CONVERT(BINARY(8), a.EditVersion) AS RowVer
-    FROM dbo.Articles a
+    FROM dbo.Articles_vch a
     WHERE a.Id = @Id;
 END

@@ -10,22 +10,22 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    IF EXISTS (SELECT 1 FROM dbo.Users WHERE Email = @Email)
+    IF EXISTS (SELECT 1 FROM dbo.Users_vch WHERE Email = @Email)
         THROW 50409, N'Email này đã được sử dụng', 1;
 
-    DECLARE @RoleId INT = (SELECT Id FROM dbo.Roles WHERE Code = @RoleCode);
+    DECLARE @RoleId INT = (SELECT Id FROM dbo.Roles_vch WHERE Code = @RoleCode);
     IF @RoleId IS NULL
         THROW 50400, N'Vai trò không hợp lệ', 1;
 
     DECLARE @UserId BIGINT;
 
     BEGIN TRAN;
-        INSERT dbo.Users (Email, PasswordHash, DisplayName)
+        INSERT dbo.Users_vch (Email, PasswordHash, DisplayName)
         VALUES (@Email, @PasswordHash, @DisplayName);
 
         SET @UserId = SCOPE_IDENTITY();
 
-        INSERT dbo.UserRoles (UserId, RoleId) VALUES (@UserId, @RoleId);
+        INSERT dbo.UserRoles_vch (UserId, RoleId) VALUES (@UserId, @RoleId);
     COMMIT;
 
     SELECT @UserId AS Id;

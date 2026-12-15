@@ -6,8 +6,8 @@ BEGIN
     SET NOCOUNT ON;
 
     SELECT r.Code
-    FROM dbo.UserRoles ur
-    JOIN dbo.Roles r ON r.Id = ur.RoleId
+    FROM dbo.UserRoles_vch ur
+    JOIN dbo.Roles_vch r ON r.Id = ur.RoleId
     WHERE ur.UserId = @UserId
     ORDER BY r.Id;
 END

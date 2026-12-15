@@ -12,13 +12,13 @@ BEGIN
 
     BEGIN TRY
         IF @Id IS NULL
-            INSERT dbo.Categories (Name, Slug, Description, SortOrder, IsActive, IsReviewCategory)
+            INSERT dbo.Categories_vch (Name, Slug, Description, SortOrder, IsActive, IsReviewCategory)
             OUTPUT inserted.Id, inserted.Name, inserted.Slug, inserted.Description, inserted.SortOrder, inserted.IsActive, inserted.IsReviewCategory
             VALUES (@Name, @Slug, @Description, @SortOrder, @IsActive, COALESCE(@IsReviewCategory, 0));
         ELSE
         BEGIN
             -- Giữ nguyên slug khi đổi tên để đường dẫn đã chia sẻ tiếp tục hoạt động.
-            UPDATE dbo.Categories
+            UPDATE dbo.Categories_vch
             SET Name = @Name, Description = @Description, SortOrder = @SortOrder, IsActive = @IsActive,
                 IsReviewCategory = COALESCE(@IsReviewCategory, IsReviewCategory)
             OUTPUT inserted.Id, inserted.Name, inserted.Slug, inserted.Description, inserted.SortOrder, inserted.IsActive, inserted.IsReviewCategory

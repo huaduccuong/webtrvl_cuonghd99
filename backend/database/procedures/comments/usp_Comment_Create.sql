@@ -10,7 +10,7 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;   -- có lỗi là huỷ toàn bộ transaction
 
-    IF NOT EXISTS (SELECT 1 FROM dbo.Articles WHERE Id = @ArticleId AND Status = 1)
+    IF NOT EXISTS (SELECT 1 FROM dbo.Articles_vch WHERE Id = @ArticleId AND Status = 1)
         THROW 50404, N'Bài viết không tồn tại', 1;
 
     IF LEN(LTRIM(RTRIM(@Content))) = 0
@@ -21,7 +21,7 @@ BEGIN
     IF @ParentId IS NOT NULL
     BEGIN
         SELECT @RootId = COALESCE(ParentId, Id), @ReplyToUser = UserId
-        FROM dbo.Comments
+        FROM dbo.Comments_vch
         WHERE Id = @ParentId AND ArticleId = @ArticleId AND Status = 1;
 
         IF @RootId IS NULL
@@ -31,18 +31,18 @@ BEGIN
     DECLARE @Id BIGINT;
 
     BEGIN TRAN;
-        INSERT dbo.Comments (ArticleId, UserId, ParentId, Content)
+        INSERT dbo.Comments_vch (ArticleId, UserId, ParentId, Content)
         VALUES (@ArticleId, @UserId, @RootId, @Content);
 
         SET @Id = SCOPE_IDENTITY();
 
-        UPDATE dbo.Articles SET CommentCount = CommentCount + 1 WHERE Id = @ArticleId;
+        UPDATE dbo.Articles_vch SET CommentCount = CommentCount + 1 WHERE Id = @ArticleId;
 
         IF @RootId IS NOT NULL
-            UPDATE dbo.Comments SET ReplyCount = ReplyCount + 1 WHERE Id = @RootId;
+            UPDATE dbo.Comments_vch SET ReplyCount = ReplyCount + 1 WHERE Id = @RootId;
 
         IF @ReplyToUser IS NOT NULL AND @ReplyToUser <> @UserId
-            INSERT dbo.Notifications (UserId, Type, PayloadJson)
+            INSERT dbo.Notifications_vch (UserId, Type, PayloadJson)
             VALUES (@ReplyToUser, 1, CONCAT(N'{"articleId":', @ArticleId, N',"commentId":', @Id, N'}'));
     COMMIT;
 
@@ -51,7 +51,7 @@ BEGIN
         c.Id, c.ParentId, c.Content, c.Status, c.LikeCount, c.ReplyCount, c.CreatedAt, c.EditedAt,
         u.Id AS UserId, u.DisplayName, u.AvatarUrl,
         CAST(0 AS BIT) AS LikedByMe
-    FROM dbo.Comments c
-    JOIN dbo.Users u ON u.Id = c.UserId
+    FROM dbo.Comments_vch c
+    JOIN dbo.Users_vch u ON u.Id = c.UserId
     WHERE c.Id = @Id;
 END

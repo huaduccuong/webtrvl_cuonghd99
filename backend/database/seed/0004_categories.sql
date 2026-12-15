@@ -1,4 +1,4 @@
-INSERT dbo.Categories (Name, Slug, Description, SortOrder)
+INSERT dbo.Categories_vch (Name, Slug, Description, SortOrder)
 SELECT s.Name, s.Slug, s.Description, s.SortOrder
 FROM (VALUES
     (N'Điểm đến', 'diem-den', N'Từ những miền đất quen đến các điểm dừng chân ít người biết.', 10),
@@ -7,4 +7,4 @@ FROM (VALUES
     (N'Cẩm nang', 'cam-nang', N'Lịch trình, cách di chuyển và kinh nghiệm chuẩn bị cho chuyến đi.', 40),
     (N'Ở đâu', 'o-dau', N'Gợi ý lưu trú và những chốn nghỉ chân đáng nhớ.', 50)
 ) AS s (Name, Slug, Description, SortOrder)
-WHERE NOT EXISTS (SELECT 1 FROM dbo.Categories c WHERE c.Slug = s.Slug);
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Categories_vch c WHERE c.Slug = s.Slug);

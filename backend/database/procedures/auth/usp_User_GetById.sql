@@ -6,6 +6,6 @@ BEGIN
     SET NOCOUNT ON;
 
     SELECT Id, Email, DisplayName, AvatarUrl, IsActive, CreatedAt, LastLoginAt
-    FROM dbo.Users
+    FROM dbo.Users_vch
     WHERE Id = @UserId;
 END

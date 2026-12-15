@@ -9,7 +9,7 @@ namespace TravelSite.Data.Migrations;
 /// <summary>
 /// Tự dựng database khi API khởi động, đọc script trong thư mục "database" cạnh file chạy:
 ///   1. Tạo database nếu chưa có.
-///   2. migrations/*.sql: mỗi file chạy MỘT lần, lưu tên vào dbo.SchemaVersions.
+///   2. migrations/*.sql: mỗi file chạy MỘT lần, lưu tên vào dbo.SchemaVersions_vch.
 ///   3. procedures/**/*.sql: chạy lại mỗi lần (CREATE OR ALTER), luôn khớp code mới nhất.
 ///   4. seed/*.sql: chạy lại mỗi lần, script tự kiểm tra để không thêm trùng.
 /// Script được tách theo dòng "GO" giống SSMS.
@@ -35,16 +35,28 @@ public sealed partial class DatabaseMigrator(IOptions<DatabaseOptions> options, 
 
         await using var conn = new SqlConnection(_connectionString);
         await conn.OpenAsync(ct);
+        using var tx = conn.BeginTransaction();
 
         await conn.ExecuteAsync("""
-            IF OBJECT_ID(N'dbo.SchemaVersions', N'U') IS NULL
-                CREATE TABLE dbo.SchemaVersions (
+            DECLARE @LockResult int;
+            EXEC @LockResult = sys.sp_getapplock
+                @Resource = N'DauChan.DatabaseMigration', @LockMode = 'Exclusive',
+                @LockOwner = 'Transaction', @LockTimeout = 30000;
+            IF @LockResult < 0 THROW 50000, N'Không lấy được khóa migration.', 1;
+            IF OBJECT_ID(N'dbo.SchemaVersions', N'U') IS NOT NULL
+            BEGIN
+                IF OBJECT_ID(N'dbo.SchemaVersions_vch', N'U') IS NOT NULL
+                    THROW 50000, N'Có hai bảng lịch sử migration.', 1;
+                EXEC sys.sp_rename N'dbo.SchemaVersions', N'SchemaVersions_vch', N'OBJECT';
+            END;
+            IF OBJECT_ID(N'dbo.SchemaVersions_vch', N'U') IS NULL
+                CREATE TABLE dbo.SchemaVersions_vch (
                     ScriptName NVARCHAR(255) NOT NULL CONSTRAINT PK_SchemaVersions PRIMARY KEY,
                     AppliedAt  DATETIME2(3)  NOT NULL CONSTRAINT DF_SchemaVersions_AppliedAt DEFAULT (SYSUTCDATETIME())
                 );
-            """);
+            """, transaction: tx, commandTimeout: 45);
 
-        var applied = (await conn.QueryAsync<string>("SELECT ScriptName FROM dbo.SchemaVersions"))
+        var applied = (await conn.QueryAsync<string>("SELECT ScriptName FROM dbo.SchemaVersions_vch", transaction: tx))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         // 2. Migrations: chạy một lần, trong transaction
@@ -54,20 +66,19 @@ public sealed partial class DatabaseMigrator(IOptions<DatabaseOptions> options, 
             if (applied.Contains(name)) continue;
 
             logger.LogInformation("Chạy migration {Script}", name);
-            using var tx = conn.BeginTransaction();
             await ExecuteScriptAsync(conn, tx, await File.ReadAllTextAsync(file, ct), ct);
-            await conn.ExecuteAsync("INSERT dbo.SchemaVersions (ScriptName) VALUES (@name)", new { name }, tx);
-            tx.Commit();
+            await conn.ExecuteAsync("INSERT dbo.SchemaVersions_vch (ScriptName) VALUES (@name)", new { name }, tx);
         }
 
         // 3. Stored procedures
         foreach (var file in GetScripts(scriptsRoot, "procedures"))
-            await ExecuteScriptAsync(conn, null, await File.ReadAllTextAsync(file, ct), ct);
+            await ExecuteScriptAsync(conn, tx, await File.ReadAllTextAsync(file, ct), ct);
 
         // 4. Seed
         foreach (var file in GetScripts(scriptsRoot, "seed"))
-            await ExecuteScriptAsync(conn, null, await File.ReadAllTextAsync(file, ct), ct);
+            await ExecuteScriptAsync(conn, tx, await File.ReadAllTextAsync(file, ct), ct);
 
+        tx.Commit();
         logger.LogInformation("Database đã sẵn sàng");
     }
 
