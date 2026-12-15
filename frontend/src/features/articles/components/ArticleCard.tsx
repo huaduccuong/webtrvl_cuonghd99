@@ -1,33 +1,29 @@
-import { CommentOutlined, StarFilled } from '@ant-design/icons';
+import { ExportOutlined } from '@ant-design/icons';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { formatDate } from '../../../utils/format';
+import { useLocale } from '../../../common/i18n/LocaleProvider';
+import { categoryLabel } from '../../../common/i18n/messages';
 import type { ArticleListItem } from '../types';
+import { StoryImage } from './StoryImage';
+import { StoryMeta } from './StoryMeta';
 
-export function ArticleCard({ article }: { article: ArticleListItem }) {
+export function ArticleCard({ article, actions, voucher = false }: { article: ArticleListItem; actions?: ReactNode; voucher?: boolean }) {
+  const { locale, t } = useLocale();
+  const url = `/bai-viet/${article.slug}${voucher ? '#uu-dai' : ''}`;
   return (
-    <Link
-      to={`/bai-viet/${article.slug}`}
-      className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition hover:shadow-md"
-    >
-      <div className="aspect-[16/9] bg-gradient-to-br from-teal-100 to-sky-100">
-        {article.coverImageUrl && (
-          <img src={article.coverImageUrl} alt={article.title} className="h-full w-full object-cover" loading="lazy" />
-        )}
-      </div>
-      <div className="flex flex-1 flex-col gap-2 p-4">
-        <span className="text-xs font-medium uppercase tracking-wide text-teal-700">{article.locationName}</span>
-        <h3 className="text-base font-semibold text-slate-900 group-hover:text-teal-700">{article.title}</h3>
-        {article.summary && <p className="line-clamp-2 text-sm text-slate-600">{article.summary}</p>}
-        <div className="mt-auto flex items-center gap-4 pt-2 text-xs text-slate-500">
-          <span>
-            <StarFilled className="!text-amber-400" /> {article.ratingCount > 0 ? article.ratingAvg.toFixed(1) : '–'}
-          </span>
-          <span>
-            <CommentOutlined /> {article.commentCount}
-          </span>
-          <span className="ml-auto">Cập nhật {formatDate(article.lastUpdatedAt)}</span>
+    <article className="story-card">
+      <Link className="story-card-media" to={url} tabIndex={-1} aria-hidden="true">
+        <StoryImage src={article.coverImageUrl} />
+      </Link>
+      <div className="story-card-content">
+        <div className="story-kicker">{categoryLabel(locale, article.categorySlug, article.categoryName ?? article.locationName ?? 'Review')}</div>
+        <h3 lang={article.contentLanguage}><Link to={url}>{article.title}</Link></h3>
+        {article.summary && <p lang={article.contentLanguage}>{article.summary}</p>}
+        <div className="story-card-footer">
+          {voucher ? <Link className="review-voucher-label" to={url}>Xem ưu đãi</Link> : <StoryMeta date={article.publishedAt ?? article.lastUpdatedAt} />}
+          {actions ?? <Link className="circle-action" to={url} aria-label={`${t('readStory')} · ${article.title}`}><ExportOutlined /></Link>}
         </div>
       </div>
-    </Link>
+    </article>
   );
 }

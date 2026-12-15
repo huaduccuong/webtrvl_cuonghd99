@@ -3,7 +3,8 @@
 CREATE OR ALTER PROCEDURE dbo.usp_Article_SetStatus
     @Id       BIGINT,
     @Status   TINYINT,
-    @EditorId BIGINT
+    @EditorId BIGINT,
+    @RowVer   BINARY(8) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -12,14 +13,29 @@ BEGIN
     IF @Status NOT IN (0, 1, 2)
         THROW 50400, N'Trạng thái không hợp lệ', 1;
 
-    IF NOT EXISTS (SELECT 1 FROM dbo.Articles WHERE Id = @Id)
+    BEGIN TRAN;
+    DECLARE @CurrentStatus TINYINT, @CurrentVersion BIGINT, @ReviewJson NVARCHAR(MAX), @ContentJson NVARCHAR(MAX);
+    SELECT @CurrentStatus = Status, @CurrentVersion = EditVersion, @ReviewJson = ReviewJson, @ContentJson = ContentJson
+    FROM dbo.Articles WITH (UPDLOCK) WHERE Id = @Id;
+
+    IF @CurrentStatus IS NULL
         THROW 50404, N'Bài viết không tồn tại', 1;
 
-    BEGIN TRAN;
+    IF @RowVer IS NOT NULL AND @CurrentVersion <> CONVERT(BIGINT, @RowVer)
+        THROW 50409, N'Bài đã có người khác sửa. Hãy tải lại trang trước khi đổi trạng thái.', 1;
+
+    IF @Status = 1 AND @ReviewJson IS NOT NULL
+        AND (NOT EXISTS (SELECT 1 FROM OPENJSON(@ReviewJson, '$.sources'))
+            OR NOT EXISTS (SELECT 1 FROM OPENJSON(@ContentJson)))
+        THROW 50400, N'Bài review công khai cần có nội dung và ít nhất một nguồn tham khảo', 1;
+
+    IF @Status <> @CurrentStatus
+    BEGIN
         UPDATE dbo.Articles
         SET Status        = @Status,
             PublishedAt   = CASE WHEN @Status = 1 AND PublishedAt IS NULL THEN SYSUTCDATETIME() ELSE PublishedAt END,
-            LastUpdatedAt = CASE WHEN @Status = 1 THEN SYSUTCDATETIME() ELSE LastUpdatedAt END
+            LastUpdatedAt = SYSUTCDATETIME(),
+            EditVersion   = EditVersion + 1
         WHERE Id = @Id;
 
         IF @Status = 1
@@ -27,9 +43,10 @@ BEGIN
             SELECT b.UserId, 2, CONCAT(N'{"articleId":', @Id, N'}')
             FROM dbo.Bookmarks b
             WHERE b.ArticleId = @Id AND b.UserId <> @EditorId;
-    COMMIT;
+    END
 
-    SELECT Id, Status, PublishedAt, LastUpdatedAt, RowVer
+    SELECT Id, Status, PublishedAt, LastUpdatedAt, CONVERT(BINARY(8), EditVersion) AS RowVer
     FROM dbo.Articles
     WHERE Id = @Id;
+    COMMIT;
 END

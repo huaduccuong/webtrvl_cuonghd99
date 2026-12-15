@@ -1,6 +1,59 @@
-# TravelSite: website review du lịch
+# Dấu Chân · Review sản phẩm và voucher
 
-Website review địa điểm du lịch: bài viết có ảnh, video, khách sạn và dịch vụ gợi ý quanh đó; người dùng chấm điểm, bình luận và trả lời nhau. Bài viết được cập nhật liên tục, có nhật ký thay đổi.
+Dấu Chân có trang đọc review sản phẩm và khu quản trị bài viết, nguồn tham khảo, link affiliate Shopee và TikTok Shop. Các đường dẫn bài du lịch hiện có tiếp tục phục vụ độc giả.
+
+## Luồng review sản phẩm
+
+- Tại `/admin/bai-viet/moi`, nhập tên sản phẩm, nội dung và nguồn tham khảo. Có thể lưu nháp, xem trước, xuất bản hoặc đưa bài về nháp và lưu trữ. Bài review công khai cần nội dung và ít nhất một nguồn.
+- Trong mục **Voucher và link affiliate**, dán link affiliate được cấp. Thêm điều kiện, nguồn ưu đãi và thời gian bắt đầu hoặc kết thúc theo nhu cầu. Link mua thường có thể để trống thời hạn. Ưu đãi có hạn xuất hiện ở `/voucher` khi đã bắt đầu và chưa hết hạn.
+- `/review` hỗ trợ tìm theo tiêu đề và tên sản phẩm. Trang đọc hiển thị nguồn và thông báo hoa hồng khi có link tiếp thị. Các bài mẫu từ nguồn nhà sản xuất dùng cấu hình `Seed__CreateSampleArticle` và không gắn mã hoặc link affiliate mẫu.
+- API quản trị nhận đối tượng `review` gồm `productName`, `sources` (`title`, `url`, `note`) và `offers` (`marketplace`, `title`, `affiliateUrl`, `code`, `terms`, `sourceUrl`, `startsAt`, `endsAt`). Thời điểm gửi theo ISO 8601 có độ lệch múi giờ. `POST /api/v1/admin/articles` tạo nháp. `PUT /api/v1/admin/articles/{id}` sửa bài với `rowVer`; bật xuất bản cần quyền tương ứng. Có thể dùng các điểm vào này để nối công cụ tạo bài và nhập ưu đãi trong tương lai.
+
+## Tính năng biên tập kế thừa
+
+## Phân tích hiện trạng và kế hoạch chức năng
+
+| Mảng | Có trong phiên bản này | Giai đoạn tiếp theo |
+| --- | --- | --- |
+| Trang chủ | Bài nổi bật do biên tập viên chọn, tin mới, bài đọc nhiều theo tổng lượt xem, lối tắt đến khu vực | Xếp thứ tự bài nổi bật, bố trí các cụm bài theo chuyên mục, thống kê lượt xem theo thời gian |
+| Chuyên mục và tìm kiếm | Chuyên mục có đường dẫn riêng, lọc theo khu vực, tìm theo tiêu đề có dấu hoặc không dấu, phân trang, sắp xếp theo lượt xem | Trang tác giả, trang thẻ, tìm toàn văn và gợi ý truy vấn |
+| Trang bài | Ảnh bìa, mục lục, bài liên quan, chia sẻ theo ngôn ngữ, bản dịch do tòa soạn xuất bản, lịch sử cập nhật và địa điểm gần đó | Siêu dữ liệu SEO riêng cho từng bài, Open Graph, sitemap, RSS |
+| Tài khoản độc giả | Đăng ký, đăng nhập, lưu bài theo tài khoản, chấm điểm, bình luận, trả lời và thích | Quên mật khẩu, báo cáo vi phạm, thông báo trong tài khoản |
+| Khu quản trị | Tổng quan, tìm và lọc bài, soạn theo khối, xem trước, xuất bản bản gốc và bản dịch, lưu trữ, quản lý chuyên mục, gỡ bình luận và phân quyền | Duyệt bài giữa nhiều vai trò, hẹn giờ đăng, thư viện và tải ảnh, quản trị thẻ, điểm đến và dịch vụ |
+| Thành phần dùng chung | Header, điều hướng và menu mobile, tìm kiếm nhanh bằng phím `/`, thẻ tin, ảnh dự phòng khi tải lỗi, trạng thái tải/lỗi/rỗng, thông báo thao tác | Kiểm thử tự động cho các luồng truy cập và phát hành |
+
+Điều hướng và nhịp đọc lấy cảm hứng từ [VnExpress](https://vnexpress.net/). Phân cấp tin chính, tin phụ và các cụm nội dung tham khảo [The Guardian](https://www.theguardian.com/international). Cách dành diện tích phát hành nổi bật cho tin do tòa soạn chọn tham khảo [chia sẻ của nhóm thiết kế sản phẩm The New York Times](https://uxdx.com/session/transforming-the-new-york-times-empowering-evolution-through-ux1/).
+
+### Kiến trúc hiện tại
+
+- **Frontend:** React Router định tuyến và kiểm tra quyền. TanStack Query quản lý dữ liệu và cache. Vite phục vụ giao diện khi phát triển, nginx phục vụ gói tĩnh khi triển khai. Các component biên tập và những trang ít truy cập được tải theo route.
+- **API:** ASP.NET Core nhận request, xác thực JWT và kiểm tra policy. Lớp Application điều phối nghiệp vụ, xử lý từ khóa tiếng Việt và chuẩn hóa đường dẫn. Lớp Data ánh xạ các kết quả stored procedure bằng Dapper.
+- **SQL Server:** Migration `0002_editorial.sql` mở rộng bảng chuyên mục và bài viết hiện có. Phiên bản biên tập tách khỏi bộ đếm lượt xem, bình luận và đánh giá. Bài đã lưu dùng bảng `Bookmarks` có khóa theo tài khoản và bài viết. `Media`, `Reports` và `Notifications` đã có bảng, chức năng quản lý tương ứng nằm trong kế hoạch tiếp theo.
+- **Vận hành:** Database có script gộp để chạy bằng SSMS và script phân lớp để API tự chạy migration. Dữ liệu bài biên tập mẫu mặc định chỉ được tạo theo cấu hình Development. Gói NuGet hiện có cảnh báo về `Microsoft.OpenApi` và `System.Security.Cryptography.Pkcs` khi build.
+
+### Hình ảnh và chữ
+
+Ảnh trang chủ review được tạo bằng công cụ ImageGen tích hợp và lưu tại [cover.webp](frontend/public/images/reviews/cover.webp). Prompt yêu cầu ảnh tĩnh vật tỉ lệ 3:2 với tai nghe chụp tai màu kem, máy espresso bằng kim loại, tách cà phê và loa xanh nhạt trên bục đất nung. Ánh nắng tạo bóng rõ, nền cam ấm và bố cục chừa khoảng cắt ảnh. Ảnh không có chữ hoặc logo.
+
+Sáu ảnh WebP trong [frontend/public/images/editorial](frontend/public/images/editorial) được tạo bằng ImageGen tích hợp. Prompt ảnh bìa yêu cầu ảnh Tràng An chụp từ cao, sông xanh uốn giữa núi đá vôi và sương sáng. Prompt bộ ảnh yêu cầu lưới ảnh biên tập chân thực về Tràng An, phố đèn lồng Hội An, đèo Hà Giang, biển Phú Quốc, phở Hà Nội và rừng thông Đà Lạt. Ảnh được dùng để minh họa các bài mẫu. Phông Lora đi kèm [giấy phép SIL Open Font License](frontend/public/fonts/lora-LICENSE.txt).
+
+## Đa ngôn ngữ
+
+- Giao diện độc giả hỗ trợ tiếng Việt, Anh, Nhật, Hàn, Trung giản thể và Thái. Bộ chọn ngôn ngữ nằm ở đầu trang. Website chỉ hiện gợi ý cho người chưa chọn, và ghi nhớ lựa chọn trên trình duyệt.
+- Gợi ý ưu tiên quốc gia được proxy tin cậy cung cấp, sau đó dùng múi giờ, vùng và danh sách ngôn ngữ của trình duyệt. Với quốc gia chưa có ngôn ngữ tương ứng, độc giả vẫn có thể chọn một trong các ngôn ngữ đang hỗ trợ.
+- Trong trình soạn thảo, lưu bài gốc tiếng Việt rồi mở **Quản lý bản dịch**. Chọn ngôn ngữ, nhập hoặc tạo nội dung, xem trước và lưu nháp. Người có quyền xuất bản có thể công khai từng ngôn ngữ sau khi bài gốc đã xuất bản. Nháp mới không ghi đè bản dịch đang công khai. Khi bài gốc đổi phiên bản, trang đọc ghi chú nếu bản dịch còn dựa trên phiên bản cũ.
+- Liên kết như `/bai-viet/ninh-binh-nhung-ngay-cham?lang=en` mở đúng ngôn ngữ được chia sẻ. Nếu chưa có bản dịch công khai, độc giả được báo và thấy bản gốc. Tìm kiếm tra cả bài gốc và bản dịch công khai trong ngôn ngữ đang chọn.
+- Từ điển, bộ chọn và định dạng dùng chung trong `frontend/src/common/i18n`. Danh sách ngôn ngữ phía API nằm trong `ArticleLocales.cs`. Migration `0003_article_translations.sql` lưu riêng nháp và nội dung đã công khai. Dữ liệu Development có bài Ninh Bình bằng cả sáu ngôn ngữ và một số bài khác bằng tiếng Anh.
+
+### Gợi ý theo quốc gia từ proxy
+
+Đặt `Localization__CountryHeader` thành tên header hai ký tự quốc gia do hạ tầng tạo, ví dụ `X-Visitor-Country`. Đặt `Localization__TrustedProxyAddresses__0` và các chỉ mục tiếp theo thành IP của từng proxy trực tiếp nối với API. Proxy phải xóa giá trị cùng tên do khách gửi và tự tạo lại nó từ dữ liệu địa lý của hạ tầng. API chỉ đọc header khi IP kết nối trực tiếp nằm trong danh sách này. Trên localhost chưa có cấu hình đó, gợi ý dựa trên trình duyệt.
+
+### Dịch tự động
+
+Đặt `Translation__Endpoint` thành URL đầy đủ của API LibreTranslate, ví dụ `http://127.0.0.1:5000/translate` nếu tự chạy dịch vụ trên cùng máy. Đặt `Translation__ApiKey` nếu máy chủ dịch yêu cầu. Các cặp ngôn ngữ cần có mô hình trên máy chủ LibreTranslate. Khi biên tập viên bấm **Dịch tự động**, API gửi văn bản từ bài gốc đã lưu để tạo nội dung xem trước. Bản dịch vẫn cần được lưu và xuất bản trong tòa soạn. Có thể nhập bản dịch thủ công khi chưa kết nối dịch vụ. [Tài liệu API LibreTranslate](https://docs.libretranslate.com/api/operations/translate/)
+
+## Công nghệ
 
 | Phần | Công nghệ | Thư mục |
 | --- | --- | --- |
@@ -45,7 +98,7 @@ dotnet run --project src/TravelSite.Api
 API chạy ở `http://localhost:5080`. Lần đầu chạy sẽ tạo sẵn:
 
 - Tài khoản admin: **admin@travelsite.local / Admin@12345** (đổi ngay khi đưa lên mạng)
-- 11 điểm đến, 6 địa điểm mẫu quanh Đà Lạt và 1 bài viết mẫu
+- Các chuyên mục sản phẩm và du lịch, dữ liệu điểm đến và bài minh họa theo cấu hình seed
 
 Thử API bằng file [`TravelSite.Api.http`](backend/src/TravelSite.Api/TravelSite.Api.http) (Visual Studio, hoặc VS Code với extension REST Client).
 Mở bằng IDE: file `backend/TravelSite.sln` với Visual Studio 2026, Rider, hoặc VS Code + C# Dev Kit.
@@ -60,6 +113,8 @@ npm run dev
 
 Mở `http://localhost:5173`. Vite tự chuyển các request `/api` sang backend ở cổng 5080.
 
+Trang quản trị ở `http://localhost:5173/admin`. Khi thử luồng phân quyền, hãy dùng tài khoản quản trị Development và một tài khoản độc giả riêng.
+
 ## Đăng nhập và phân quyền
 
 - Access token (JWT, 15 phút) chỉ giữ trong bộ nhớ trình duyệt. Refresh token (30 ngày) nằm trong cookie `httpOnly`, JavaScript không đọc được.
@@ -68,11 +123,11 @@ Mở `http://localhost:5173`. Vite tự chuyển các request `/api` sang backen
 
 | Quyền | User | Moderator | Editor | Admin |
 | --- | --- | --- | --- | --- |
-| Đọc, bình luận, chấm điểm (chỉ cần đăng nhập) | ✓ | ✓ | ✓ | ✓ |
+| Lưu bài, bình luận, chấm điểm | ✓ | ✓ | ✓ | ✓ |
 | `comment.moderate`: xoá bình luận của người khác | | ✓ | | ✓ |
 | `article.manage`: tạo, sửa bài | | | ✓ | ✓ |
-| `article.publish`: xuất bản, gỡ bài | | | ✓ | ✓ |
-| `place.manage`: quản lý khách sạn, dịch vụ | | | ✓ | ✓ |
+| `article.publish`: xuất bản, gỡ bài, quản lý chuyên mục | | | ✓ | ✓ |
+| `place.manage`: quyền dành cho quản lý khách sạn, dịch vụ | | | ✓ | ✓ |
 | `user.manage`: khoá tài khoản, gán vai trò | | | | ✓ |
 
 Quyền được kiểm tra ở **3 tầng**: frontend ẩn màn hình và nút (`RequirePermission`, `Can`), API chặn bằng policy (`[Authorize(Policy = ...)]`), stored procedure kiểm tra quyền sở hữu (ví dụ chỉ chủ bình luận mới được xoá).
@@ -135,9 +190,22 @@ Chiều phụ thuộc backend: `Api → Application → Data`.
 - Biến môi trường bắt buộc khi chạy thật: `ConnectionStrings__Default`, `Jwt__Secret` (tối thiểu 32 ký tự, ngẫu nhiên), `Seed__AdminEmail`, `Seed__AdminPassword`.
 - Nên cho API kết nối bằng tài khoản SQL riêng chỉ có quyền chạy procedure: `GRANT EXECUTE ON SCHEMA::dbo TO travel_api;`
 
-## Việc tiếp theo
+### MonsterASP.NET Free
 
-- Màn quản lý khách sạn, dịch vụ và gắn vào bài viết (API `PUT /api/v1/admin/articles/{id}/places` đã có)
-- Tải ảnh lên (bảng `Media` đã có), màn kiểm duyệt bình luận và báo cáo vi phạm
-- Lưu bài, thông báo (bảng `Bookmarks`, `Notifications` đã có)
-- Unit test, integration test
+Tạo website ASP.NET Core 10 và một database SQL Server trong Control Panel. Đóng gói giao diện tĩnh vào API bằng hai lệnh chạy từ thư mục gốc:
+
+```powershell
+npm --prefix frontend run build
+dotnet publish backend/src/TravelSite.Api/TravelSite.Api.csproj -c Release --self-contained false -p:UseAppHost=false -p:PublishFrontend=true -o "$env:TEMP/DauChan-MonsterASP"
+```
+
+Tệp `web.config`, DLL, thư mục `database` và thư mục `wwwroot` của bản publish nằm ở thư mục gốc của gói ZIP. Upload và giải nén gói đó vào `wwwroot` của website.
+
+Trong **Scripting → Environment variables**, đặt `ConnectionStrings__Default` bằng chuỗi kết nối database của host, `Database__CreateIfMissing=false`, `Jwt__Secret` bằng một giá trị ngẫu nhiên riêng và `Seed__AdminEmail` cùng `Seed__AdminPassword` nếu cần tạo tài khoản quản trị đầu tiên. API dùng database đã được cấp và tự áp dụng các migration. Đặt `Seed__CreateSampleArticle=true` nếu muốn nạp các bài minh họa vào bản demo mới. Bật HTTPS trong Control Panel trước khi sử dụng đăng nhập quản trị. [Triển khai bằng ZIP](https://help.monsterasp.net/websites/deploy/zip-file) · [Biến môi trường trên MonsterASP.NET](https://help.monsterasp.net/websites/configuration/environment-variables)
+
+## Kiểm tra trước khi phát hành
+
+- Chạy `dotnet build backend/TravelSite.sln` và `npm run build` trong `frontend`.
+- Xác nhận khách đọc được bài xuất bản, lưu bài yêu cầu đăng nhập, bài nháp và bài lưu trữ không xuất hiện công khai.
+- Thử lọc theo khu vực và chuyên mục, tìm tiếng Việt không dấu, mở bản xem trước và đối chiếu với bài công khai sau khi xuất bản.
+- Đăng nhập lần lượt bằng độc giả, kiểm duyệt viên và biên tập viên để kiểm tra quyền ở cả giao diện lẫn API.

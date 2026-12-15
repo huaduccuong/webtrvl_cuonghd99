@@ -1,35 +1,37 @@
 import { createBrowserRouter } from 'react-router';
 import { RequireAuth } from '../components/guards/RequireAuth';
 import { RequirePermission } from '../components/guards/RequirePermission';
-import { ProfilePage } from '../features/account/ProfilePage';
-import { ArticleEditorPage } from '../features/admin/articles/ArticleEditorPage';
-import { ArticleManagePage } from '../features/admin/articles/ArticleManagePage';
-import { UserManagePage } from '../features/admin/users/UserManagePage';
-import { ArticleDetailPage } from '../features/articles/pages/ArticleDetailPage';
-import { LoginPage } from '../features/auth/pages/LoginPage';
-import { RegisterPage } from '../features/auth/pages/RegisterPage';
+import { PageSpinner } from '../components/ui/PageSpinner';
 import { ADMIN_PERMISSIONS, P } from '../features/auth/permissions';
-import { AdminHome, AdminLayout } from '../layouts/AdminLayout';
 import { PublicLayout } from '../layouts/PublicLayout';
 import { ForbiddenPage, NotFoundPage } from '../pages/ErrorPages';
 import { HomePage } from '../pages/HomePage';
+import { NewsPage } from '../pages/NewsPage';
 
 // Toàn bộ route và quyền của từng màn hình nằm ở đây: nhìn một file là biết màn nào cần quyền gì.
 export const router = createBrowserRouter([
   {
     // Trang công khai cho người đọc
     element: <PublicLayout />,
+    HydrateFallback: PageSpinner,
     children: [
       { path: '/', element: <HomePage /> },
-      { path: '/bai-viet/:slug', element: <ArticleDetailPage /> },
-      { path: '/dang-nhap', element: <LoginPage /> },
-      { path: '/dang-ky', element: <RegisterPage /> },
+      { path: '/tin-tuc', element: <NewsPage /> },
+      { path: '/review', element: <NewsPage mode="reviews" /> },
+      { path: '/voucher', element: <NewsPage mode="vouchers" /> },
+      { path: '/chuyen-muc/:category', element: <NewsPage mode="category" /> },
+      { path: '/bai-viet/:slug', lazy: async () => ({ Component: (await import('../features/articles/pages/ArticleDetailPage')).ArticleDetailPage }) },
+      { path: '/dang-nhap', lazy: async () => ({ Component: (await import('../features/auth/pages/LoginPage')).LoginPage }) },
+      { path: '/dang-ky', lazy: async () => ({ Component: (await import('../features/auth/pages/RegisterPage')).RegisterPage }) },
       { path: '/403', element: <ForbiddenPage /> },
 
       // Cần đăng nhập
       {
         element: <RequireAuth />,
-        children: [{ path: '/tai-khoan', element: <ProfilePage /> }],
+        children: [
+          { path: '/tai-khoan', lazy: async () => ({ Component: (await import('../features/account/ProfilePage')).ProfilePage }) },
+          { path: '/da-luu', lazy: async () => ({ Component: (await import('../features/articles/pages/SavedArticlesPage')).SavedArticlesPage }) },
+        ],
       },
 
       { path: '*', element: <NotFoundPage /> },
@@ -38,26 +40,33 @@ export const router = createBrowserRouter([
   {
     // Khu quản trị: cần đăng nhập + có ít nhất một quyền quản trị
     element: <RequireAuth />,
+    HydrateFallback: PageSpinner,
     children: [
       {
         element: <RequirePermission anyOf={ADMIN_PERMISSIONS} />,
         children: [
           {
             path: '/admin',
-            element: <AdminLayout />,
+            lazy: async () => ({ Component: (await import('../layouts/AdminLayout')).AdminLayout }),
             children: [
-              { index: true, element: <AdminHome /> },
+              { index: true, lazy: async () => ({ Component: (await import('../features/admin/AdminDashboard')).AdminDashboard }) },
               {
                 element: <RequirePermission perm={P.ArticleManage} />,
                 children: [
-                  { path: 'bai-viet', element: <ArticleManagePage /> },
-                  { path: 'bai-viet/:id', element: <ArticleEditorPage /> },
+                  { path: 'bai-viet', lazy: async () => ({ Component: (await import('../features/admin/articles/ArticleManagePage')).ArticleManagePage }) },
+                  { path: 'bai-viet/:id', lazy: async () => ({ Component: (await import('../features/admin/articles/ArticleEditorPage')).ArticleEditorPage }) },
+                  { path: 'chuyen-muc', lazy: async () => ({ Component: (await import('../features/admin/CategoryManagePage')).CategoryManagePage }) },
                 ],
               },
               {
-                element: <RequirePermission perm={P.UserManage} />,
-                children: [{ path: 'nguoi-dung', element: <UserManagePage /> }],
+                element: <RequirePermission perm={P.CommentModerate} />,
+                children: [{ path: 'binh-luan', lazy: async () => ({ Component: (await import('../features/admin/CommentModerationPage')).CommentModerationPage }) }],
               },
+              {
+                element: <RequirePermission perm={P.UserManage} />,
+                children: [{ path: 'nguoi-dung', lazy: async () => ({ Component: (await import('../features/admin/users/UserManagePage')).UserManagePage }) }],
+              },
+              { path: '*', element: <NotFoundPage /> },
             ],
           },
         ],

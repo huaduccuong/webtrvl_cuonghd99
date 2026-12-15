@@ -10,6 +10,7 @@ using TravelSite.Api.Middleware;
 using TravelSite.Application;
 using TravelSite.Application.Auth;
 using TravelSite.Application.Common;
+using TravelSite.Application.Localization;
 using TravelSite.Application.Setup;
 using TravelSite.Data;
 using TravelSite.Data.Migrations;
@@ -20,6 +21,7 @@ var config = builder.Configuration;
 // ---------- Cấu hình ----------
 builder.Services.Configure<JwtOptions>(config.GetSection("Jwt"));
 builder.Services.Configure<SeedOptions>(config.GetSection("Seed"));
+builder.Services.Configure<TranslationOptions>(config.GetSection("Translation"));
 
 var jwt = config.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOptions();
 if (Encoding.UTF8.GetByteCount(jwt.Secret) < 32)
@@ -102,6 +104,10 @@ app.UseMiddleware<ExceptionMiddleware>();
 if (app.Environment.IsDevelopment())
     app.MapOpenApi();   // mô tả API tại /openapi/v1.json
 
+var servesFrontend = app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists;
+if (servesFrontend)
+    app.UseStaticFiles();
+
 if (corsOrigins.Length > 0)
     app.UseCors("frontend");
 
@@ -110,5 +116,10 @@ app.UseAuthorization();
 
 app.MapControllers();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+if (servesFrontend)
+{
+    app.MapFallback("/api/{**path}", () => Results.NotFound());
+    app.MapFallbackToFile("index.html");
+}
 
 app.Run();

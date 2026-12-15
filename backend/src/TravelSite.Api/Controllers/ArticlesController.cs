@@ -20,12 +20,23 @@ public sealed class ArticlesController(
     public Task<PagedResult<ArticleListItem>> List(
         [FromQuery] string? location,
         [FromQuery] string? q,
+        [FromQuery] string? category,
+        [FromQuery] bool featured = false,
+        [FromQuery] string? sort = null,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 12) =>
-        articles.ListPublishedAsync(location, q, page, pageSize);
+        [FromQuery] int pageSize = 12,
+        [FromQuery] string? lang = null,
+        [FromQuery] bool? reviewOnly = null,
+        [FromQuery] bool vouchersOnly = false) =>
+        articles.ListPublishedAsync(location, q, category, featured, sort, page, pageSize, lang, reviewOnly, vouchersOnly);
 
     [HttpGet("{slug}")]
-    public Task<ArticleDetail> Get(string slug) => articles.GetPublishedAsync(slug);
+    public async Task<ArticleDetail> Get(string slug, [FromQuery] string? lang)
+    {
+        var article = await articles.GetPublishedAsync(slug, lang);
+        Response.Headers.ContentLanguage = article.ContentLanguage;
+        return article;
+    }
 
     [HttpGet("{id:long}/updates")]
     public Task<IReadOnlyList<ArticleUpdateItem>> Updates(long id) => articles.GetUpdatesAsync(id);

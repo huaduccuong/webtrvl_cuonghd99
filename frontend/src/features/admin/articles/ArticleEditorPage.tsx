@@ -1,16 +1,24 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
-import { App, Button, Card, Checkbox, Dropdown, Form, Input, InputNumber, Select, Space, Tag } from 'antd';
+import { ArrowDownOutlined, ArrowLeftOutlined, ArrowUpOutlined, DeleteOutlined, EyeOutlined, PlusOutlined, SaveOutlined, SendOutlined } from '@ant-design/icons';
+import { App, Button, Card, Checkbox, Dropdown, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Tag } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Can } from '../../../components/guards/Can';
+import { PageIntro } from '../../../components/ui/PageIntro';
 import { PageSpinner } from '../../../components/ui/PageSpinner';
+import { QueryState } from '../../../components/ui/QueryState';
 import { getErrorMessage } from '../../../utils/errors';
 import { ARTICLE_STATUS } from '../../../utils/format';
 import { useLocations } from '../../articles/api';
-import type { BlockType, ContentBlock } from '../../articles/types';
+import { ArticleBody } from '../../articles/components/ArticleBody';
+import { ReviewOffers, ReviewSources } from '../../articles/components/ReviewDetails';
+import { StoryImage } from '../../articles/components/StoryImage';
+import type { BlockType, ContentBlock, ProductReview } from '../../articles/types';
 import { P } from '../../auth/permissions';
-import { adminArticlesApi, type ArticleSavePayload } from '../api';
+import { adminArticlesApi, adminCategoriesApi, type ArticleEditItem, type ArticleSavePayload } from '../api';
+import { StatusPill } from '../StatusPill';
+import { ArticleTranslationPanel } from './ArticleTranslationPanel';
+import { ReviewFields } from './ReviewFields';
 
 const BLOCK_TYPES: { value: BlockType; label: string }[] = [
   { value: 'paragraph', label: 'Đoạn văn' },
@@ -36,17 +44,24 @@ interface FormValues {
   slug?: string;
   summary?: string;
   coverImageUrl?: string;
+  categoryId?: number;
+  isFeatured?: boolean;
   locationId?: number;
   latitude?: number | null;
   longitude?: number | null;
   changeNote?: string;
   isPublicNote: boolean;
+  review?: ProductReview;
 }
 
 /** Tạo mới (/admin/bai-viet/moi) hoặc sửa bài (/admin/bai-viet/:id). */
 export function ArticleEditorPage() {
   const { id } = useParams();
-  const articleId = id && id !== 'moi' ? Number(id) : undefined;
+  if (!id || (id !== 'moi' && !/^[1-9]\d*$/.test(id))) return <QueryState empty="Không tìm thấy bài viết." />;
+  return <ArticleEditor key={id} articleId={id === 'moi' ? undefined : Number(id)} />;
+}
+
+function ArticleEditor({ articleId }: { articleId?: number }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { message } = App.useApp();
@@ -54,13 +69,20 @@ export function ArticleEditorPage() {
   const [blocks, setBlocks] = useState<ContentBlock[]>([emptyBlock('paragraph')]);
   const [rowVer, setRowVer] = useState<string>();
   const [status, setStatus] = useState(0);
+  const [dirty, setDirty] = useState(false);
+  const [preview, setPreview] = useState<FormValues | null>(null);
+  const cover = Form.useWatch('coverImageUrl', form);
 
-  const { data: locations } = useLocations();
-  const { data: article, isLoading } = useQuery({
+  const categories = useQuery({ queryKey: ['admin', 'categories'], queryFn: adminCategoriesApi.list });
+  const { data: article, isLoading, isError, refetch } = useQuery({
     queryKey: ['admin', 'article', articleId],
     queryFn: () => adminArticlesApi.get(articleId!),
     enabled: !!articleId,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
+  const isReview = !articleId || !!article?.review;
+  const { data: locations } = useLocations(!!article && !isReview);
 
   // Đổ dữ liệu bài vào form khi tải xong
   useEffect(() => {
@@ -70,7 +92,10 @@ export function ArticleEditorPage() {
       slug: article.slug,
       summary: article.summary ?? undefined,
       coverImageUrl: article.coverImageUrl ?? undefined,
-      locationId: article.locationId,
+      categoryId: article.categoryId ?? undefined,
+      isFeatured: article.isFeatured,
+      locationId: article.locationId ?? undefined,
+      review: article.review ?? undefined,
       latitude: article.latitude,
       longitude: article.longitude,
       changeNote: undefined,
@@ -79,15 +104,37 @@ export function ArticleEditorPage() {
     setBlocks(article.content.length ? article.content : [emptyBlock('paragraph')]);
     setRowVer(article.rowVer);
     setStatus(article.status);
+    setDirty(false);
   }, [article, form]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
   const save = useMutation({
     mutationFn: (payload: ArticleSavePayload) =>
       articleId ? adminArticlesApi.update(articleId, payload) : adminArticlesApi.create(payload),
-    onSuccess: (result) => {
+    onSuccess: (result, payload) => {
       message.success('Đã lưu bài viết');
       setRowVer(result.rowVer);
+      setBlocks(payload.content);
+      setDirty(false);
       form.setFieldsValue({ slug: result.slug, changeNote: undefined, isPublicNote: false });
+      if (article) {
+        queryClient.setQueryData<ArticleEditItem>(['admin', 'article', articleId], {
+          ...article, title: payload.title, slug: result.slug, summary: payload.summary ?? null,
+          coverImageUrl: payload.coverImageUrl ?? null, content: payload.content, categoryId: payload.categoryId ?? (isReview ? null : article.categoryId),
+          isFeatured: payload.isFeatured ?? article.isFeatured, locationId: payload.locationId ?? null, latitude: payload.latitude ?? null,
+          review: payload.review ?? null,
+          longitude: payload.longitude ?? null, version: result.version, rowVer: result.rowVer,
+        });
+      }
       queryClient.invalidateQueries({ queryKey: ['admin', 'articles'] });
       queryClient.invalidateQueries({ queryKey: ['articles'] });
       if (!articleId) navigate(`/admin/bai-viet/${result.id}`, { replace: true });
@@ -96,11 +143,12 @@ export function ArticleEditorPage() {
   });
 
   const changeStatus = useMutation({
-    mutationFn: (next: number) => adminArticlesApi.setStatus(articleId!, next),
+    mutationFn: (next: number) => adminArticlesApi.setStatus(articleId!, next, rowVer!),
     onSuccess: (r) => {
       setStatus(r.status);
       setRowVer(r.rowVer);
-      message.success(r.status === 1 ? 'Đã xuất bản' : 'Đã chuyển về nháp');
+      if (article) queryClient.setQueryData(['admin', 'article', articleId], { ...article, status: r.status, rowVer: r.rowVer });
+      message.success(`Trạng thái mới: ${ARTICLE_STATUS[r.status]?.label}`);
       queryClient.invalidateQueries({ queryKey: ['articles'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'articles'] });
     },
@@ -108,6 +156,9 @@ export function ArticleEditorPage() {
   });
 
   if (articleId && isLoading) return <PageSpinner />;
+  if (articleId && (isError || !article)) return <QueryState error retry={() => void refetch()} />;
+
+  const busy = save.isPending || changeStatus.isPending;
 
   const onFinish = (values: FormValues) => {
     const content = blocks.filter((b) =>
@@ -115,14 +166,19 @@ export function ArticleEditorPage() {
     );
     save.mutate({
       ...values,
-      locationId: values.locationId!,
+      review: isReview ? values.review : undefined,
+      locationId: isReview ? null : values.locationId,
       content,
       rowVer,
     });
   };
 
-  const updateBlock = (index: number, next: ContentBlock) => setBlocks((bs) => bs.map((b, i) => (i === index ? next : b)));
-  const moveBlock = (index: number, delta: number) =>
+  const updateBlock = (index: number, next: ContentBlock) => {
+    setDirty(true);
+    setBlocks((bs) => bs.map((b, i) => (i === index ? next : b)));
+  };
+  const moveBlock = (index: number, delta: number) => {
+    setDirty(true);
     setBlocks((bs) => {
       const target = index + delta;
       if (target < 0 || target >= bs.length) return bs;
@@ -130,6 +186,7 @@ export function ArticleEditorPage() {
       [copy[index], copy[target]] = [copy[target], copy[index]];
       return copy;
     });
+  };
 
   // Gom điểm đến theo vùng cho ô chọn khu vực
   const regions = (locations ?? []).filter((l) => l.type === 1);
@@ -139,64 +196,38 @@ export function ArticleEditorPage() {
   }));
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Space>
-          <Link to="/admin/bai-viet">← Danh sách</Link>
-          <h1 className="text-2xl font-bold">{articleId ? 'Sửa bài viết' : 'Viết bài mới'}</h1>
-          {articleId && <Tag color={ARTICLE_STATUS[status]?.color}>{ARTICLE_STATUS[status]?.label}</Tag>}
-        </Space>
-
-        {articleId && (
-          <Can perm={P.ArticlePublish}>
-            {status === 1 ? (
-              <Button onClick={() => changeStatus.mutate(0)} loading={changeStatus.isPending}>
-                Gỡ xuống nháp
-              </Button>
-            ) : (
-              <Button type="primary" ghost onClick={() => changeStatus.mutate(1)} loading={changeStatus.isPending}>
-                Xuất bản
-              </Button>
-            )}
-          </Can>
-        )}
-      </div>
-
-      <Form<FormValues> form={form} layout="vertical" onFinish={onFinish} initialValues={{ isPublicNote: false }}>
-        <Card title="Thông tin chung" className="mb-4">
+    <div className="editor-page">
+      <Link className="editor-back" to="/admin/bai-viet"><ArrowLeftOutlined /> Danh sách bài viết</Link>
+      <PageIntro title={articleId ? 'Biên tập bài viết' : 'Viết bài review'}
+        actions={<>
+          <Button icon={<EyeOutlined />} onClick={() => setPreview(form.getFieldsValue())}>Xem trước</Button>
+          <Button type="primary" icon={<SaveOutlined />} onClick={() => form.submit()} loading={save.isPending} disabled={changeStatus.isPending}>Lưu bài viết</Button>
+        </>} />
+      <Form<FormValues> form={form} layout="vertical" onFinish={onFinish} onValuesChange={() => setDirty(true)}
+        initialValues={{ isPublicNote: false, isFeatured: false, review: articleId ? undefined : { sources: [], offers: [] } }} disabled={busy} className="editor-grid">
+        <div className="editor-main">
+        <Card title="Thông tin chung">
+          {isReview && <Form.Item name={['review', 'productName']} label="Tên sản phẩm" rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập tên sản phẩm.' }]}>
+            <Input maxLength={200} />
+          </Form.Item>}
           <Form.Item name="title" label="Tiêu đề" rules={[{ required: true, min: 5, max: 300, message: 'Tiêu đề từ 5 đến 300 ký tự' }]}>
             <Input size="large" />
           </Form.Item>
-          <Form.Item name="slug" label="Đường dẫn (slug)" extra="Để trống thì tự tạo từ tiêu đề">
-            <Input prefix={<span className="text-slate-400">/bai-viet/</span>} />
+          <Form.Item name="slug" label="Đường dẫn" extra="Để trống để tạo từ tiêu đề.">
+            <Input maxLength={200} prefix={<span className="text-slate-400">/bai-viet/</span>} />
           </Form.Item>
           <Form.Item name="summary" label="Tóm tắt">
             <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} maxLength={1000} showCount />
           </Form.Item>
-          <Form.Item name="coverImageUrl" label="Ảnh bìa (URL)">
-            <Input placeholder="https://..." />
-          </Form.Item>
-          <Space wrap align="start">
-            <Form.Item name="locationId" label="Khu vực" rules={[{ required: true, message: 'Vui lòng chọn khu vực' }]}>
-              <Select className="!w-60" options={locationOptions} placeholder="Chọn điểm đến" showSearch optionFilterProp="label" />
-            </Form.Item>
-            <Form.Item name="latitude" label="Vĩ độ">
-              <InputNumber className="!w-40" min={-90} max={90} step={0.0001} />
-            </Form.Item>
-            <Form.Item name="longitude" label="Kinh độ">
-              <InputNumber className="!w-40" min={-180} max={180} step={0.0001} />
-            </Form.Item>
-          </Space>
         </Card>
 
         <Card
           title="Nội dung"
-          className="mb-4"
           extra={
             <Dropdown
               menu={{
                 items: BLOCK_TYPES.map((t) => ({ key: t.value, label: t.label })),
-                onClick: ({ key }) => setBlocks((bs) => [...bs, emptyBlock(key as BlockType)]),
+                onClick: ({ key }) => { setDirty(true); setBlocks((bs) => [...bs, emptyBlock(key as BlockType)]); },
               }}
             >
               <Button icon={<PlusOutlined />}>Thêm khối</Button>
@@ -205,13 +236,13 @@ export function ArticleEditorPage() {
         >
           <div className="space-y-3">
             {blocks.map((block, i) => (
-              <div key={i} className="rounded-lg border border-slate-200 p-3">
+              <div key={i} className="editor-block">
                 <div className="mb-2 flex items-center justify-between">
                   <Tag>{BLOCK_TYPES.find((t) => t.value === block.type)?.label}</Tag>
                   <Space size={4}>
-                    <Button size="small" icon={<ArrowUpOutlined />} onClick={() => moveBlock(i, -1)} />
-                    <Button size="small" icon={<ArrowDownOutlined />} onClick={() => moveBlock(i, 1)} />
-                    <Button size="small" danger icon={<DeleteOutlined />} onClick={() => setBlocks((bs) => bs.filter((_, j) => j !== i))} />
+                    <Button size="small" icon={<ArrowUpOutlined />} aria-label="Đưa khối lên" disabled={i === 0 || busy} onClick={() => moveBlock(i, -1)} />
+                    <Button size="small" icon={<ArrowDownOutlined />} aria-label="Đưa khối xuống" disabled={i === blocks.length - 1 || busy} onClick={() => moveBlock(i, 1)} />
+                    <Button size="small" danger icon={<DeleteOutlined />} aria-label="Xóa khối" onClick={() => { setDirty(true); setBlocks((bs) => bs.filter((_, j) => j !== i)); }} />
                   </Space>
                 </div>
                 <BlockEditor block={block} onChange={(b) => updateBlock(i, b)} />
@@ -220,18 +251,74 @@ export function ArticleEditorPage() {
           </div>
         </Card>
 
-        <Card title="Lưu thay đổi">
-          <Form.Item name="changeNote" label="Ghi chú thay đổi" extra="Ví dụ: Cập nhật giá vé tham quan năm 2027">
+        {isReview && <ReviewFields />}
+        <Card title="Nhật ký thay đổi">
+          <Form.Item name="changeNote" label="Ghi chú thay đổi">
             <Input maxLength={500} />
           </Form.Item>
           <Form.Item name="isPublicNote" valuePropName="checked">
             <Checkbox>Hiện ghi chú này trong "Nhật ký cập nhật" cho người đọc</Checkbox>
           </Form.Item>
-          <Button type="primary" htmlType="submit" size="large" loading={save.isPending}>
-            Lưu bài viết
-          </Button>
         </Card>
+        </div>
+
+        <aside className="editor-side">
+          <Card title="Xuất bản" extra={<StatusPill status={status} />}>
+            {articleId && rowVer ? (
+              <Can perm={P.ArticlePublish}>
+                <Space wrap>
+                  {status !== 1 && <Popconfirm title="Xuất bản bài viết này?" okText="Xuất bản" cancelText="Hủy" disabled={dirty || busy}
+                    onConfirm={() => changeStatus.mutate(1)}><Button type="primary" disabled={dirty || busy} icon={<SendOutlined />}>Xuất bản</Button></Popconfirm>}
+                  {status !== 0 && <Popconfirm title="Chuyển bài viết về nháp?" okText="Chuyển về nháp" cancelText="Hủy" disabled={dirty || busy}
+                    onConfirm={() => changeStatus.mutate(0)}><Button disabled={dirty || busy}>Về nháp</Button></Popconfirm>}
+                  {status === 1 && <Popconfirm title="Lưu trữ bài viết này?" okText="Lưu trữ" cancelText="Hủy" disabled={dirty || busy}
+                    onConfirm={() => changeStatus.mutate(2)}><Button disabled={dirty || busy}>Lưu trữ</Button></Popconfirm>}
+                </Space>
+                {dirty && <p className="editor-hint">Lưu thay đổi trước khi đổi trạng thái.</p>}
+              </Can>
+            ) : <p className="editor-hint">Lưu bản nháp trước khi xuất bản.</p>}
+            {status === 1 && article && <Link className="editor-public-link" to={`/bai-viet/${article.slug}`} target="_blank" rel="noreferrer">Mở bài trên trang đọc <EyeOutlined /></Link>}
+          </Card>
+          <Card title="Phân loại">
+            <Form.Item name="categoryId" label="Chuyên mục">
+              <Select options={(categories.data ?? []).filter((category) =>
+                category.id === article?.categoryId || category.isReviewCategory === isReview,
+              ).map((category) => ({ value: category.id, label: category.name }))}
+                placeholder="Chọn chuyên mục" loading={categories.isPending} allowClear={isReview} />
+            </Form.Item>
+            <Form.Item name="isFeatured" label="Đưa vào mục nổi bật" valuePropName="checked"><Switch /></Form.Item>
+            {!isReview && <>
+              <Form.Item name="locationId" label="Khu vực" rules={[{ required: true, message: 'Vui lòng chọn khu vực' }]}>
+                <Select options={locationOptions} placeholder="Chọn điểm đến" showSearch optionFilterProp="label" />
+              </Form.Item>
+              <div className="editor-coordinates">
+                <Form.Item name="latitude" label="Vĩ độ"><InputNumber min={-90} max={90} step={0.0001} /></Form.Item>
+                <Form.Item name="longitude" label="Kinh độ"><InputNumber min={-180} max={180} step={0.0001} /></Form.Item>
+              </div>
+            </>}
+          </Card>
+          <Card title="Ảnh bìa">
+            <StoryImage src={cover} className="editor-cover" />
+            <Form.Item name="coverImageUrl" label="Đường dẫn ảnh">
+              <Input placeholder="https://…" maxLength={1000} />
+            </Form.Item>
+          </Card>
+          {article && <ArticleTranslationPanel article={article} originalDirty={dirty} />}
+        </aside>
       </Form>
+      <Modal title="Xem trước bài viết" open={!!preview} onCancel={() => setPreview(null)} width={860} footer={null}
+        styles={{ body: { maxHeight: '75vh', overflowY: 'auto' } }}>
+        {preview && <article className="preview-article">
+          <h2>{preview.title?.trim() || 'Bài viết chưa có tiêu đề'}</h2>
+          {preview.summary && <p className="reading-summary">{preview.summary}</p>}
+          {preview.coverImageUrl && <StoryImage src={preview.coverImageUrl} className="editor-cover" />}
+          <ArticleBody blocks={blocks} />
+          {preview.review && <>
+            <ReviewOffers offers={preview.review.offers ?? []} />
+            <ReviewSources sources={preview.review.sources ?? []} />
+          </>}
+        </article>}
+      </Modal>
     </div>
   );
 }

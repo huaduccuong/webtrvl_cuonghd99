@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using TravelSite.Application.Articles;
 using TravelSite.Application.Auth;
 
 namespace TravelSite.Api.Contracts;
@@ -57,8 +58,15 @@ public sealed class ArticleSaveRequest
     [StringLength(1000)]
     public string? CoverImageUrl { get; set; }
 
+    [Range(1, int.MaxValue)]
+    public int? CategoryId { get; set; }
+
+    public bool? IsFeatured { get; set; }
+
     [Range(1, int.MaxValue, ErrorMessage = "Vui lòng chọn khu vực")]
-    public int LocationId { get; set; }
+    public int? LocationId { get; set; }
+
+    public ProductReview? Review { get; set; }
 
     [Range(-90, 90)]
     public double? Latitude { get; set; }
@@ -79,6 +87,26 @@ public sealed class SetStatusRequest
 {
     [Range(0, 2, ErrorMessage = "Trạng thái không hợp lệ")]
     public byte Status { get; set; }
+    public string? RowVer { get; set; }
+}
+
+public sealed class SaveCategoryRequest
+{
+    public bool? IsReviewCategory { get; set; }
+
+    [Required, StringLength(100, MinimumLength = 2)]
+    public string Name { get; set; } = "";
+
+    [StringLength(100)]
+    public string? Slug { get; set; }
+
+    [StringLength(300)]
+    public string? Description { get; set; }
+
+    [Range(0, 9999)]
+    public int SortOrder { get; set; } = 100;
+
+    public bool IsActive { get; set; } = true;
 }
 
 public sealed class ArticlePlaceRequest

@@ -22,6 +22,8 @@ USING (
         (N'Hà Nội',            'ha-noi',      'mien-bac',   21.028500, 105.854200, 1),
         (N'Sa Pa',             'sa-pa',       'mien-bac',   22.336400, 103.843800, 2),
         (N'Hạ Long',           'ha-long',     'mien-bac',   20.910100, 107.183900, 3),
+        (N'Ninh Bình',         'ninh-binh',   'mien-bac',   20.250600, 105.974500, 4),
+        (N'Hà Giang',          'ha-giang',    'mien-bac',   22.823300, 104.983600, 5),
         (N'Huế',               'hue',         'mien-trung', 16.463700, 107.590900, 1),
         (N'Đà Nẵng',           'da-nang',     'mien-trung', 16.054400, 108.202200, 2),
         (N'Hội An',            'hoi-an',      'mien-trung', 15.880100, 108.338000, 3),

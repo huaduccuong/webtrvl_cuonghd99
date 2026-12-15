@@ -1,73 +1,71 @@
-import { FileTextOutlined, HomeOutlined, LogoutOutlined, TeamOutlined } from '@ant-design/icons';
-import { Button, Layout, Menu, type MenuProps } from 'antd';
-import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
+import { AppstoreOutlined, ExportOutlined, CommentOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MenuOutlined, TeamOutlined } from '@ant-design/icons';
+import { App, Avatar, Drawer, Dropdown } from 'antd';
+import { useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { Brand } from '../components/ui/Brand';
 import { P } from '../features/auth/permissions';
 import { useAuth } from '../features/auth/useAuth';
-import { LinkButton } from '../components/ui/LinkButton';
 
-const { Sider, Header, Content } = Layout;
-
-/** Menu quản trị: mỗi mục gắn với một quyền, thiếu quyền thì không hiện. */
-const MENU = [
-  { key: '/admin/bai-viet', label: 'Bài viết', icon: <FileTextOutlined />, perm: P.ArticleManage },
-  { key: '/admin/nguoi-dung', label: 'Người dùng', icon: <TeamOutlined />, perm: P.UserManage },
+const navigation = [
+  { path: '/admin', label: 'Tổng quan', icon: <DashboardOutlined />, perm: undefined },
+  { path: '/admin/bai-viet', label: 'Bài viết', icon: <FileTextOutlined />, perm: P.ArticleManage },
+  { path: '/admin/chuyen-muc', label: 'Chuyên mục', icon: <AppstoreOutlined />, perm: P.ArticleManage },
+  { path: '/admin/binh-luan', label: 'Bình luận', icon: <CommentOutlined />, perm: P.CommentModerate },
+  { path: '/admin/nguoi-dung', label: 'Người dùng', icon: <TeamOutlined />, perm: P.UserManage },
 ];
 
 export function AdminLayout() {
-  const { user, logout, hasPermission } = useAuth();
-  const location = useLocation();
+  const { user, hasPermission, logout } = useAuth();
+  const { message } = App.useApp();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const items = navigation.filter((item) => !item.perm || hasPermission(item.perm));
+  const selection = items.slice(1).find((item) =>
+    location.pathname === item.path || location.pathname.startsWith(`${item.path}/`)) ?? items[0];
 
-  const items: MenuProps['items'] = MENU.filter((m) => hasPermission(m.perm)).map((m) => ({
-    key: m.key,
-    icon: m.icon,
-    label: <Link to={m.key}>{m.label}</Link>,
-  }));
-
-  const selected = MENU.find((m) => location.pathname.startsWith(m.key))?.key;
+  const sidebar = (
+    <>
+      <Brand to="/admin" caption="Tòa soạn" />
+      <nav className="admin-nav" aria-label="Điều hướng quản trị">
+        {items.map((item) => (
+          <NavLink key={item.path} end={item.path === '/admin'} to={item.path} onClick={() => setMenuOpen(false)}>
+            {item.icon}<span>{item.label}</span>
+          </NavLink>
+        ))}
+      </nav>
+      <Link to="/" className="admin-external" onClick={() => setMenuOpen(false)}>Xem trang đọc <ExportOutlined /></Link>
+    </>
+  );
 
   return (
-    <Layout style={{ minHeight: '100vh' }}>
-      <Sider breakpoint="lg" collapsedWidth={0} theme="light" className="border-r border-slate-200">
-        <Link to="/admin" className="block px-6 py-5 text-lg font-bold text-teal-700">
-          TravelSite Admin
-        </Link>
-        <Menu mode="inline" items={items} selectedKeys={selected ? [selected] : []} />
-      </Sider>
-
-      <Layout>
-        <Header className="flex items-center justify-end gap-3 border-b border-slate-200 !bg-white !px-6">
-          <span className="text-sm text-slate-600">{user?.displayName}</span>
-          <LinkButton to="/" icon={<HomeOutlined />}>
-            Trang chủ
-          </LinkButton>
-          <Button
-            icon={<LogoutOutlined />}
-            onClick={async () => {
-              await logout();
+    <div className="admin-shell">
+      <a className="skip-link" href="#admin-content">Chuyển tới nội dung</a>
+      <aside className="admin-sidebar">{sidebar}</aside>
+      <Drawer className="admin-drawer" placement="left" open={menuOpen} onClose={() => setMenuOpen(false)} title="Điều hướng quản trị" size={300}>
+        {sidebar}
+      </Drawer>
+      <div className="admin-frame">
+        <header className="admin-topbar">
+          <div>
+            <button type="button" className="icon-button admin-menu-toggle" aria-label="Mở điều hướng quản trị" onClick={() => setMenuOpen(true)}><MenuOutlined /></button>
+            <span className="admin-breadcrumb">Tòa soạn <span aria-hidden="true">/</span> <strong>{selection.label}</strong></span>
+          </div>
+          <Dropdown trigger={['click']} menu={{ items: [{
+            key: 'logout', label: 'Đăng xuất', icon: <LogoutOutlined />,
+            onClick: async () => {
+              try { await logout(); } catch { message.error('Không thể kết thúc phiên trên máy chủ.'); }
               navigate('/');
-            }}
-          >
-            Đăng xuất
-          </Button>
-        </Header>
-
-        <Content className="p-6">
-          <Outlet />
-        </Content>
-      </Layout>
-    </Layout>
+            },
+          }] }}>
+            <button type="button" className="admin-account" aria-label={`Tài khoản của ${user?.displayName}`}>
+              <Avatar size={32} src={user?.avatarUrl} style={{ background: 'var(--accent)' }}>{user?.displayName.charAt(0).toUpperCase()}</Avatar>
+              <span>{user?.displayName}</span>
+            </button>
+          </Dropdown>
+        </header>
+        <main className="admin-content" id="admin-content" tabIndex={-1}><Outlet /></main>
+      </div>
+    </div>
   );
-}
-
-/** Vào /admin thì chuyển tới mục quản trị đầu tiên mà người dùng có quyền. */
-export function AdminHome() {
-  const { hasPermission } = useAuth();
-  const first = MENU.find((m) => hasPermission(m.perm));
-
-  if (!first) {
-    return <p className="text-slate-600">Tài khoản của bạn chưa được giao mục quản trị nào.</p>;
-  }
-
-  return <Navigate to={first.key} replace />;
 }

@@ -1,90 +1,65 @@
-import { Empty, Input, Pagination, Skeleton } from 'antd';
-import { useSearchParams } from 'react-router';
-import { useArticles, useLocations } from '../features/articles/api';
+import { AppstoreOutlined, ArrowRightOutlined, HeartOutlined, HomeOutlined, LaptopOutlined, TagOutlined } from '@ant-design/icons';
+import { Link } from 'react-router';
+import { useLocale } from '../common/i18n/LocaleProvider';
+import { QueryState } from '../components/ui/QueryState';
+import { useArticles, useCategories } from '../features/articles/api';
 import { ArticleCard } from '../features/articles/components/ArticleCard';
 
-const PAGE_SIZE = 9;
+const categoryIcons = {
+  'cong-nghe': LaptopOutlined,
+  'gia-dung': HomeOutlined,
+  'lam-dep': HeartOutlined,
+  'doi-song': AppstoreOutlined,
+};
 
-/** Trang chủ: lọc theo khu vực, tìm kiếm, danh sách bài. Bộ lọc nằm trên URL để chia sẻ được link. */
 export function HomePage() {
-  const [params, setParams] = useSearchParams();
-  const location = params.get('location') ?? '';
-  const q = params.get('q') ?? '';
-  const page = Number(params.get('page') ?? 1);
-
-  const { data: locations } = useLocations();
-  const { data, isLoading } = useArticles({ location: location || undefined, q: q || undefined, page, pageSize: PAGE_SIZE });
-
-  const update = (next: Record<string, string | number | undefined>) => {
-    const merged = new URLSearchParams(params);
-    Object.entries(next).forEach(([k, v]) => (v ? merged.set(k, String(v)) : merged.delete(k)));
-    setParams(merged);
-  };
-
-  const destinations = (locations ?? []).filter((l) => l.type === 2);
+  const { locale, t } = useLocale();
+  const vi = locale === 'vi';
+  const latest = useArticles({ reviewOnly: true, pageSize: 6 });
+  const featured = useArticles({ reviewOnly: true, featured: true, pageSize: 3 });
+  const categories = useCategories();
+  const reviewCategories = (categories.data ?? []).filter((category) => category.isReviewCategory);
+  const pinned = featured.data?.items ?? [];
+  const items = [...pinned, ...(latest.data?.items ?? []).filter((item) => !pinned.some((p) => p.id === item.id))].slice(0, 6);
 
   return (
-    <div className="space-y-8">
-      <section className="rounded-2xl bg-gradient-to-r from-teal-700 to-sky-700 px-6 py-12 text-white sm:px-10">
-        <h1 className="text-3xl font-bold sm:text-4xl">Đi đâu, ở đâu, ăn gì?</h1>
-        <p className="mt-2 max-w-xl text-teal-50">Review địa điểm du lịch, khách sạn và dịch vụ quanh đó, cập nhật liên tục.</p>
-        <Input.Search
-          className="mt-6 max-w-xl"
-          size="large"
-          placeholder="Tìm bài viết, ví dụ: da lat, hồ Tuyền Lâm..."
-          defaultValue={q}
-          allowClear
-          enterButton="Tìm"
-          onSearch={(value) => update({ q: value.trim() || undefined, page: undefined })}
-        />
-      </section>
-
-      <section className="flex flex-wrap gap-2">
-        <Chip active={!location} onClick={() => update({ location: undefined, page: undefined })}>
-          Tất cả
-        </Chip>
-        {destinations.map((l) => (
-          <Chip key={l.id} active={location === l.slug} onClick={() => update({ location: l.slug, page: undefined })}>
-            {l.name}
-          </Chip>
-        ))}
-      </section>
-
-      {isLoading ? (
-        <Skeleton active paragraph={{ rows: 6 }} />
-      ) : data && data.items.length > 0 ? (
-        <>
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {data.items.map((a) => (
-              <ArticleCard key={a.id} article={a} />
-            ))}
+    <div className="review-home">
+      <section className="review-hero">
+        <div className="review-hero-body">
+          <p className="review-eyebrow">Shopee <span /> TikTok Shop</p>
+          <h1>{vi ? 'Review sản phẩm trước khi mua' : 'Read reviews before you buy'}</h1>
+          <p className="review-hero-summary">{vi
+            ? 'Tìm món đồ hợp nhu cầu qua bài review có nguồn tham khảo, rồi xem ưu đãi và điều kiện mua ngay trong bài.'
+            : 'Find products that fit your needs through sourced reviews, then check offers and their terms in each article.'}</p>
+          <div className="review-hero-actions">
+            <Link className="primary-action" to="/review">{vi ? 'Khám phá review' : 'Explore reviews'} <ArrowRightOutlined /></Link>
+            <Link className="outline-action" to="/voucher"><TagOutlined /> {vi ? 'Xem voucher' : 'Browse vouchers'}</Link>
           </div>
-          <Pagination
-            className="flex justify-center"
-            current={page}
-            pageSize={PAGE_SIZE}
-            total={data.total}
-            onChange={(p) => update({ page: p > 1 ? p : undefined })}
-            showSizeChanger={false}
-          />
-        </>
-      ) : (
-        <Empty description="Chưa có bài viết phù hợp" />
-      )}
-    </div>
-  );
-}
+        </div>
+        <img src="/images/reviews/cover.webp" alt="" width="1320" height="880" fetchPriority="high" className="review-hero-image" />
+      </section>
 
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`cursor-pointer rounded-full border px-4 py-1.5 text-sm transition ${
-        active ? 'border-teal-700 bg-teal-700 text-white' : 'border-slate-300 bg-white text-slate-700 hover:border-teal-600'
-      }`}
-    >
-      {children}
-    </button>
+      {reviewCategories.length > 0 && (
+        <nav className="review-categories" aria-label={vi ? 'Chuyên mục sản phẩm' : 'Product categories'}>
+          {reviewCategories.map((category) => {
+            const Icon = categoryIcons[category.slug as keyof typeof categoryIcons] ?? AppstoreOutlined;
+            return <Link key={category.id} to={'/chuyen-muc/' + category.slug}>
+              <Icon aria-hidden="true" /><span>{category.name}</span><ArrowRightOutlined aria-hidden="true" />
+            </Link>;
+          })}
+        </nav>
+      )}
+
+      <section className="stories-section review-stories" aria-labelledby="reviews-heading">
+        <div className="editorial-section-title">
+          <h2 id="reviews-heading">{pinned.length ? (vi ? 'Review chọn lọc' : 'Selected reviews') : (vi ? 'Review mới nhất' : 'Latest reviews')}</h2>
+          <Link to="/review">{t('viewAll')} <ArrowRightOutlined /></Link>
+        </div>
+        {items.length > 0
+          ? <div className="story-grid">{items.map((article) => <ArticleCard key={article.id} article={article} />)}</div>
+          : <QueryState loading={latest.isPending} error={latest.isError} retry={() => void latest.refetch()}
+            empty={vi ? 'Các bài review sẽ xuất hiện tại đây sau khi được xuất bản.' : 'Published reviews will appear here.'} />}
+      </section>
+    </div>
   );
 }

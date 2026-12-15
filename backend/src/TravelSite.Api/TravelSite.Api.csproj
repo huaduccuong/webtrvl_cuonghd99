@@ -10,7 +10,27 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.0" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.0" />
+    <PackageReference Include="Microsoft.OpenApi" Version="2.7.5" />
   </ItemGroup>
+
+  <PropertyGroup Condition="'$(PublishFrontend)' == 'true'">
+    <FrontendDist>$(MSBuildProjectDirectory)/../../../frontend/dist</FrontendDist>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(PublishFrontend)' == 'true'">
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <Target Name="IncludeFrontendInPublish" AfterTargets="ComputeFilesToPublish" Condition="'$(PublishFrontend)' == 'true'">
+    <Error Condition="!Exists('$(FrontendDist)/index.html')" Text="Build frontend with npm run build before publishing with PublishFrontend=true." />
+    <ItemGroup>
+      <FrontendAsset Include="$(FrontendDist)/**/*" />
+      <ResolvedFileToPublish Include="@(FrontendAsset)">
+        <RelativePath>wwwroot/%(FrontendAsset.RecursiveDir)%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <ProjectReference Include="..\TravelSite.Application\TravelSite.Application.csproj" />

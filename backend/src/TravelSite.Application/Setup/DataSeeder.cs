@@ -54,14 +54,87 @@ public sealed class DataSeeder(
         }
 
         if (o.CreateSampleArticle)
-            await CreateSampleArticleAsync(adminId);
+        {
+            await CreateSampleArticlesAsync(adminId);
+            await AddSampleTranslationsAsync(adminId);
+            await SampleReviews.SeedAsync(articles, adminId);
+        }
+    }
+
+    private async Task AddSampleTranslationsAsync(long authorId)
+    {
+        foreach (var story in SampleStories.Items)
+        {
+            var translations = SampleTranslations.Items.Where(item => item.Slug == story.Slug).ToArray();
+            if (translations.Length == 0) continue;
+
+            var original = await articles.GetBySlugAsync(story.Slug, includeDraft: false, countView: false);
+            if (original is null || original.Version != 1 || original.Title != story.Title) continue;
+
+            foreach (var item in translations)
+            {
+                if (await articles.GetTranslationAsync(original.Id, item.Language) is not null) continue;
+
+                var content = JsonSerializer.Serialize(new[]
+                {
+                    new { type = "paragraph", text = item.Opening },
+                    new { type = "heading", text = item.Heading },
+                    new { type = "paragraph", text = item.Suggestion },
+                    new { type = "tip", text = item.Tip }
+                });
+                var draft = await articles.SaveTranslationAsync(original.Id, item.Language, item.Title, item.Summary,
+                    content, original.Version, authorId, rowVer: null);
+                await articles.SetTranslationPublishedAsync(original.Id, item.Language, true, authorId, draft.RowVer);
+            }
+        }
+    }
+
+    private async Task CreateSampleArticlesAsync(long authorId)
+    {
+        var current = await articles.ListAsync(null, null, null, null, publishedOnly: false, page: 1, pageSize: 8);
+        if (current.Total == 0)
+            await CreateSampleArticleAsync(authorId);
+
+        if (current.Total > current.Items.Count || current.Items.Any(item =>
+            item.Slug != "review-ho-tuyen-lam-da-lat" && !SampleStories.Items.Any(story => story.Slug == item.Slug)))
+            return;
+
+        var categories = (await articles.ListCategoriesAsync(includeInactive: true)).ToDictionary(c => c.Slug);
+        var destinations = (await locations.ListAsync()).ToDictionary(l => l.Slug);
+        foreach (var story in SampleStories.Items)
+        {
+            if (current.Items.Any(item => item.Slug == story.Slug))
+                continue;
+            if (!categories.TryGetValue(story.Category, out var category) || !destinations.TryGetValue(story.Location, out var destination))
+                continue;
+
+            var saved = await articles.SaveAsync(new ArticleSaveParams
+            {
+                Slug = story.Slug,
+                Title = story.Title,
+                TitleUnaccent = TextHelper.RemoveDiacritics(story.Title),
+                Summary = story.Summary,
+                ContentJson = JsonSerializer.Serialize(new[]
+                {
+                    new { type = "paragraph", text = story.Opening },
+                    new { type = "heading", text = "Gợi ý cho chuyến đi" },
+                    new { type = "paragraph", text = story.Suggestion },
+                    new { type = "tip", text = "Kiểm tra giờ mở cửa và thời tiết địa phương trước khi khởi hành." }
+                }),
+                CoverImageUrl = $"/images/editorial/{story.Image}.webp",
+                LocationId = destination.Id,
+                CategoryId = category.Id,
+                IsFeatured = story.Featured,
+                EditorId = authorId,
+                ChangeNote = "Tạo bài biên tập mẫu"
+            });
+            await articles.SetStatusAsync(saved.Id, 1, authorId);
+            logger.LogInformation("Đã tạo bài biên tập mẫu {Slug}", saved.Slug);
+        }
     }
 
     private async Task CreateSampleArticleAsync(long authorId)
     {
-        var any = await articles.ListAsync(null, null, null, null, publishedOnly: false, page: 1, pageSize: 1);
-        if (any.Total > 0) return;
-
         var daLat = (await locations.ListAsync()).FirstOrDefault(l => l.Slug == "da-lat");
         if (daLat is null) return;
 
@@ -85,6 +158,7 @@ public sealed class DataSeeder(
             TitleUnaccent = TextHelper.RemoveDiacritics(title),
             Summary = "Bài viết mẫu: cấu trúc một bài review địa điểm kèm khách sạn, dịch vụ gần đó.",
             ContentJson = content,
+            CoverImageUrl = "/images/editorial/da-lat.webp",
             LocationId = daLat.Id,
             Latitude = lat,
             Longitude = lng,

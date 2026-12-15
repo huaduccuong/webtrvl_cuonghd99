@@ -8,13 +8,16 @@ CREATE OR ALTER PROCEDURE dbo.usp_Article_Save
     @Summary       NVARCHAR(1000) = NULL,
     @ContentJson   NVARCHAR(MAX),
     @CoverImageUrl NVARCHAR(1000) = NULL,
-    @LocationId    INT,
+    @LocationId    INT            = NULL,
     @Latitude      FLOAT          = NULL,
     @Longitude     FLOAT          = NULL,
     @EditorId      BIGINT,
     @ChangeNote    NVARCHAR(500)  = NULL,
     @IsPublicNote  BIT            = 0,
-    @RowVer        BINARY(8)      = NULL
+    @RowVer        BINARY(8)      = NULL,
+    @CategoryId    INT            = NULL,
+    @IsFeatured    BIT            = NULL,
+    @ReviewJson    NVARCHAR(MAX)  = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -23,8 +26,14 @@ BEGIN
     IF ISJSON(@ContentJson) <> 1
         THROW 50400, N'Nội dung bài viết không đúng định dạng JSON', 1;
 
-    IF NOT EXISTS (SELECT 1 FROM dbo.Locations WHERE Id = @LocationId)
+    IF @LocationId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Locations WHERE Id = @LocationId)
         THROW 50400, N'Khu vực không tồn tại', 1;
+
+    IF @Id IS NULL AND @ReviewJson IS NULL AND @LocationId IS NULL
+        THROW 50400, N'Vui lòng chọn khu vực cho bài du lịch', 1;
+
+    IF @CategoryId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = @CategoryId)
+        THROW 50400, N'Chuyên mục không tồn tại', 1;
 
     IF EXISTS (SELECT 1 FROM dbo.Articles WHERE Slug = @Slug AND (@Id IS NULL OR Id <> @Id))
         THROW 50409, N'Đường dẫn (slug) này đã được dùng cho bài khác', 1;
@@ -36,20 +45,38 @@ BEGIN
     IF @Latitude IS NOT NULL AND @Longitude IS NOT NULL
         SET @Geo = geography::Point(@Latitude, @Longitude, 4326);
 
-    DECLARE @Version INT;
+    DECLARE @Version INT, @SubmittedReview BIT = CASE WHEN @ReviewJson IS NULL THEN 0 ELSE 1 END;
 
     BEGIN TRAN;
 
     IF @Id IS NULL
     BEGIN
-        INSERT dbo.Articles (Slug, Title, TitleUnaccent, Summary, ContentJson, CoverImageUrl, LocationId, GeoPoint, AuthorId)
-        VALUES (@Slug, @Title, @TitleUnaccent, @Summary, @ContentJson, @CoverImageUrl, @LocationId, @Geo, @EditorId);
+        INSERT dbo.Articles (Slug, Title, TitleUnaccent, Summary, ContentJson, CoverImageUrl, LocationId, GeoPoint, AuthorId, CategoryId, IsFeatured, ReviewJson)
+        VALUES (@Slug, @Title, @TitleUnaccent, @Summary, @ContentJson, @CoverImageUrl, @LocationId, @Geo, @EditorId, @CategoryId, COALESCE(@IsFeatured, 0), @ReviewJson);
 
         SET @Id = SCOPE_IDENTITY();
         SET @Version = 1;
     END
     ELSE
     BEGIN
+        DECLARE @ExistingReview NVARCHAR(MAX), @CurrentStatus TINYINT, @CurrentVersion BIGINT;
+        SELECT @ExistingReview = ReviewJson, @CurrentStatus = Status, @CurrentVersion = EditVersion
+        FROM dbo.Articles WITH (UPDLOCK)
+        WHERE Id = @Id;
+
+        IF @CurrentStatus IS NULL
+            THROW 50404, N'Bài viết không tồn tại', 1;
+        IF @CurrentVersion <> CONVERT(BIGINT, @RowVer)
+            THROW 50409, N'Bài đã có người khác sửa. Hãy tải lại trang trước khi lưu.', 1;
+
+        SET @ReviewJson = COALESCE(@ReviewJson, @ExistingReview);
+        IF @ReviewJson IS NULL AND @LocationId IS NULL
+            THROW 50400, N'Vui lòng chọn khu vực cho bài du lịch', 1;
+        IF @CurrentStatus = 1 AND @ReviewJson IS NOT NULL
+            AND (NOT EXISTS (SELECT 1 FROM OPENJSON(@ReviewJson, '$.sources'))
+                OR NOT EXISTS (SELECT 1 FROM OPENJSON(@ContentJson)))
+            THROW 50400, N'Bài review công khai cần có nội dung và ít nhất một nguồn tham khảo', 1;
+
         UPDATE dbo.Articles
         SET Slug          = @Slug,
             Title         = @Title,
@@ -57,27 +84,22 @@ BEGIN
             Summary       = @Summary,
             ContentJson   = @ContentJson,
             CoverImageUrl = @CoverImageUrl,
+            CategoryId    = CASE WHEN @SubmittedReview = 0 THEN COALESCE(@CategoryId, CategoryId) ELSE @CategoryId END,
+            IsFeatured    = COALESCE(@IsFeatured, IsFeatured),
             LocationId    = @LocationId,
             GeoPoint      = @Geo,
+            ReviewJson    = @ReviewJson,
             LastUpdatedAt = SYSUTCDATETIME(),
-            @Version      = Version = Version + 1
-        WHERE Id = @Id AND RowVer = @RowVer;
-
-        IF @@ROWCOUNT = 0
-        BEGIN
-            IF NOT EXISTS (SELECT 1 FROM dbo.Articles WHERE Id = @Id)
-                THROW 50404, N'Bài viết không tồn tại', 1;
-
-            THROW 50409, N'Bài đã có người khác sửa. Hãy tải lại trang trước khi lưu.', 1;
-        END
+            @Version      = Version = Version + 1,
+            EditVersion   = EditVersion + 1
+        WHERE Id = @Id;
     END
 
-    INSERT dbo.ArticleRevisions (ArticleId, Version, Title, ContentJson, EditorId, ChangeNote, IsPublicNote)
-    VALUES (@Id, @Version, @Title, @ContentJson, @EditorId, @ChangeNote, @IsPublicNote);
+    INSERT dbo.ArticleRevisions (ArticleId, Version, Title, ContentJson, EditorId, ChangeNote, IsPublicNote, ReviewJson)
+    VALUES (@Id, @Version, @Title, @ContentJson, @EditorId, @ChangeNote, @IsPublicNote, @ReviewJson);
 
-    COMMIT;
-
-    SELECT Id, Slug, Version, RowVer
+    SELECT Id, Slug, Version, CONVERT(BINARY(8), EditVersion) AS RowVer
     FROM dbo.Articles
     WHERE Id = @Id;
+    COMMIT;
 END

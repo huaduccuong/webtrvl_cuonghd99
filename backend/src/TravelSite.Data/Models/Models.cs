@@ -66,8 +66,20 @@ public sealed class LocationItem
 }
 
 // ---------- Bài viết ----------
+public sealed class CategoryItem
+{
+    public bool IsReviewCategory { get; set; }
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string Slug { get; set; } = "";
+    public string? Description { get; set; }
+    public int SortOrder { get; set; }
+    public bool IsActive { get; set; }
+}
+
 public sealed class ArticleListItem
 {
+    public bool IsReview { get; set; }
     public long Id { get; set; }
     public string Slug { get; set; } = "";
     public string Title { get; set; } = "";
@@ -80,14 +92,19 @@ public sealed class ArticleListItem
     public int RatingCount { get; set; }
     public int CommentCount { get; set; }
     public long ViewCount { get; set; }
-    public string LocationName { get; set; } = "";
-    public string LocationSlug { get; set; } = "";
+    public string? LocationName { get; set; }
+    public string? LocationSlug { get; set; }
     public string AuthorName { get; set; } = "";
-    [JsonIgnore] public int TotalCount { get; set; }
+    public string? CategoryName { get; set; }
+    public string? CategorySlug { get; set; }
+    public string ContentLanguage { get; set; } = "vi";
+    public bool IsFeatured { get; set; }
 }
 
 public sealed class ArticleDetail
 {
+    [JsonIgnore] public string? ReviewJson { get; set; }
+    public JsonElement? Review => ReviewJson is null ? null : JsonHelper.Parse(ReviewJson);
     public long Id { get; set; }
     public string Slug { get; set; } = "";
     public string Title { get; set; } = "";
@@ -105,16 +122,34 @@ public sealed class ArticleDetail
     public long ViewCount { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
-    public int LocationId { get; set; }
-    public string LocationName { get; set; } = "";
-    public string LocationSlug { get; set; } = "";
+    public int? LocationId { get; set; }
+    public string? LocationName { get; set; }
+    public string? LocationSlug { get; set; }
     public string AuthorName { get; set; } = "";
+    public string? CategoryName { get; set; }
+    public string? CategorySlug { get; set; }
+    public string ContentLanguage { get; set; } = "vi";
+    public bool IsTranslationOutdated { get; set; }
+    public IReadOnlyList<string> AvailableLanguages { get; set; } = ["vi"];
 
     /// <summary>Nội dung bài dạng mảng khối JSON, trả thẳng cho frontend.</summary>
     public JsonElement Content => JsonHelper.Parse(ContentJson);
 
     public List<ArticlePlace> Places { get; set; } = [];
     public List<TagItem> Tags { get; set; } = [];
+}
+
+public sealed class ArticleTranslationItem
+{
+    public string Language { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string? Summary { get; set; }
+    [JsonIgnore] public string ContentJson { get; set; } = "[]";
+    public int SourceVersion { get; set; }
+    public int? PublishedSourceVersion { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public byte[] RowVer { get; set; } = [];
+    public JsonElement Content => JsonHelper.Parse(ContentJson);
 }
 
 public sealed class ArticlePlace
@@ -141,13 +176,17 @@ public sealed class TagItem
 
 public sealed class ArticleEditItem
 {
+    [JsonIgnore] public string? ReviewJson { get; set; }
+    public JsonElement? Review => ReviewJson is null ? null : JsonHelper.Parse(ReviewJson);
     public long Id { get; set; }
     public string Slug { get; set; } = "";
     public string Title { get; set; } = "";
     public string? Summary { get; set; }
     [JsonIgnore] public string ContentJson { get; set; } = "[]";
     public string? CoverImageUrl { get; set; }
-    public int LocationId { get; set; }
+    public int? LocationId { get; set; }
+    public int? CategoryId { get; set; }
+    public bool IsFeatured { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public byte Status { get; set; }
@@ -244,6 +283,21 @@ public sealed class LikeResult
     public int LikeCount { get; set; }
     public bool LikedByMe { get; set; }
 }
+
+public sealed class ModerationComment
+{
+    public long Id { get; set; }
+    public long? ParentId { get; set; }
+    public string Content { get; set; } = "";
+    public string DisplayName { get; set; } = "";
+    public string ArticleTitle { get; set; } = "";
+    public string ArticleSlug { get; set; } = "";
+    public byte ArticleStatus { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public int LikeCount { get; set; }
+}
+
+public sealed record ModerationPage(IReadOnlyList<ModerationComment> Items, long? NextCursor);
 
 internal static class JsonHelper
 {

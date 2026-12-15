@@ -4,6 +4,7 @@ using TravelSite.Application.Articles;
 using TravelSite.Application.Auth;
 using TravelSite.Application.Comments;
 using TravelSite.Application.Locations;
+using TravelSite.Application.Localization;
 using TravelSite.Application.Places;
 using TravelSite.Application.Ratings;
 using TravelSite.Application.Setup;
@@ -20,6 +21,9 @@ public static class DependencyInjection
 
         services.AddScoped<AuthService>();
         services.AddScoped<ArticleService>();
+        services.AddScoped<ArticleTranslationService>();
+        services.AddHttpClient<LibreTranslateClient>(client => client.Timeout = TimeSpan.FromSeconds(45))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddScoped<CommentService>();
         services.AddScoped<RatingService>();
         services.AddScoped<PlaceService>();

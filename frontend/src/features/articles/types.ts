@@ -1,3 +1,5 @@
+import type { Locale } from '../../common/i18n/locales';
+
 // Khớp các class Models.cs bên backend (JSON dạng camelCase).
 
 /** Một khối nội dung trong bài viết. Thêm loại khối mới: thêm vào đây và vào ArticleBody. */
@@ -9,6 +11,43 @@ export type ContentBlock =
   | { type: 'video'; youtubeId: string; caption?: string };
 
 export type BlockType = ContentBlock['type'];
+
+export type Marketplace = 'shopee' | 'tiktok-shop';
+
+export const marketplaces: Record<Marketplace, string> = { shopee: 'Shopee', 'tiktok-shop': 'TikTok Shop' };
+
+export interface ReviewSource {
+  title: string;
+  url: string;
+  note?: string | null;
+}
+
+export interface ReviewOffer {
+  marketplace: Marketplace;
+  title: string;
+  affiliateUrl: string;
+  code?: string | null;
+  terms?: string | null;
+  sourceUrl?: string | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
+}
+
+export interface ProductReview {
+  productName: string;
+  sources: ReviewSource[];
+  offers: ReviewOffer[];
+}
+
+export interface Category {
+  id: number;
+  name: string;
+  slug: string;
+  description: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  isReviewCategory: boolean;
+}
 
 export interface ArticleListItem {
   id: number;
@@ -23,9 +62,14 @@ export interface ArticleListItem {
   ratingCount: number;
   commentCount: number;
   viewCount: number;
-  locationName: string;
-  locationSlug: string;
+  locationName: string | null;
+  locationSlug: string | null;
   authorName: string;
+  categoryName: string | null;
+  categorySlug: string | null;
+  isFeatured: boolean;
+  isReview: boolean;
+  contentLanguage: Locale;
 }
 
 export interface ArticlePlace {
@@ -61,12 +105,18 @@ export interface ArticleDetail {
   viewCount: number;
   latitude: number | null;
   longitude: number | null;
-  locationId: number;
-  locationName: string;
-  locationSlug: string;
+  locationId: number | null;
+  locationName: string | null;
+  locationSlug: string | null;
   authorName: string;
+  categoryName: string | null;
+  categorySlug: string | null;
+  contentLanguage: Locale;
+  availableLanguages: Locale[];
+  isTranslationOutdated: boolean;
   places: ArticlePlace[];
   tags: { name: string; slug: string }[];
+  review: ProductReview | null;
 }
 
 export interface ArticleUpdateItem {

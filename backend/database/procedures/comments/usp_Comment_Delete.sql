@@ -21,7 +21,11 @@ BEGIN
         THROW 50403, N'Bạn không có quyền xoá bình luận này', 1;
 
     BEGIN TRAN;
-        UPDATE dbo.Comments SET Status = 3 WHERE Id = @CommentId;
+        UPDATE dbo.Comments SET @Status = Status, Status = 3
+        WHERE Id = @CommentId AND Status <> 3;
+
+        IF @@ROWCOUNT = 0
+            THROW 50404, N'Bình luận không tồn tại', 1;
 
         IF @Status = 1
         BEGIN

@@ -21,4 +21,7 @@ public sealed class CommentService(CommentRepository comments, ICurrentUser curr
 
     public Task<LikeResult> ToggleLikeAsync(long commentId) =>
         comments.ToggleLikeAsync(commentId, currentUser.Id);
+
+    public Task<ModerationPage> ListForModerationAsync(long? beforeId, int pageSize) =>
+        comments.ListForModerationAsync(beforeId, pageSize);
 }

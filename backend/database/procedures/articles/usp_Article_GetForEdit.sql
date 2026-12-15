@@ -6,9 +6,10 @@ BEGIN
     SET NOCOUNT ON;
 
     SELECT
-        a.Id, a.Slug, a.Title, a.Summary, a.ContentJson, a.CoverImageUrl,
+        a.Id, a.Slug, a.Title, a.Summary, a.ContentJson, a.CoverImageUrl, a.ReviewJson,
         a.LocationId, a.GeoPoint.Lat AS Latitude, a.GeoPoint.Long AS Longitude,
-        a.Status, a.Version, a.PublishedAt, a.LastUpdatedAt, a.RowVer
+        a.CategoryId, a.IsFeatured, a.Status, a.Version, a.PublishedAt, a.LastUpdatedAt,
+        CONVERT(BINARY(8), a.EditVersion) AS RowVer
     FROM dbo.Articles a
     WHERE a.Id = @Id;
 END

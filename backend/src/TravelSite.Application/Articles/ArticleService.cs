@@ -11,25 +11,58 @@ public sealed record ArticleSaveCommand(
     string? Summary,
     JsonElement Content,
     string? CoverImageUrl,
-    int LocationId,
+    int? LocationId,
     double? Latitude,
     double? Longitude,
     string? ChangeNote,
     bool IsPublicNote,
-    string? RowVer);
+    string? RowVer,
+    int? CategoryId,
+    bool? IsFeatured,
+    ProductReview? Review = null);
 
 public sealed record ArticlePlaceInput(long PlaceId, byte Relation, string? Note);
 
 public sealed class ArticleService(ArticleRepository articles, ICurrentUser currentUser)
 {
-    public Task<PagedResult<ArticleListItem>> ListPublishedAsync(string? location, string? q, int page, int pageSize) =>
-        articles.ListAsync(location, CleanSearch(q), UnaccentSearch(q), null, true, page, pageSize);
+    public Task<PagedResult<ArticleListItem>> ListPublishedAsync(
+        string? location, string? q, string? category, bool featured, string? sort, int page, int pageSize, string? language = null,
+        bool? reviewOnly = null, bool vouchersOnly = false) =>
+        articles.ListAsync(location, CleanSearch(q), UnaccentSearch(q), null, true, page, pageSize,
+            category, featured, string.Equals(sort, "popular", StringComparison.OrdinalIgnoreCase),
+            language: ArticleLocales.Match(language) ?? ArticleLocales.Original, reviewOnly: reviewOnly, vouchersOnly: vouchersOnly);
 
-    public Task<PagedResult<ArticleListItem>> ListForAdminAsync(string? q, byte? status, int page, int pageSize) =>
-        articles.ListAsync(null, CleanSearch(q), UnaccentSearch(q), status, false, page, pageSize);
+    public Task<PagedResult<ArticleListItem>> ListForAdminAsync(string? q, byte? status, string? category, int page, int pageSize, bool? reviewOnly = null) =>
+        articles.ListAsync(null, CleanSearch(q), UnaccentSearch(q), status, false, page, pageSize, category, reviewOnly: reviewOnly);
 
-    public async Task<ArticleDetail> GetPublishedAsync(string slug) =>
-        await articles.GetBySlugAsync(slug, includeDraft: false, countView: true)
+    public Task<IReadOnlyList<CategoryItem>> ListCategoriesAsync(bool includeInactive = false) =>
+        articles.ListCategoriesAsync(includeInactive);
+
+    public async Task<CategoryItem> GetCategoryAsync(string slug) =>
+        (await articles.ListCategoriesAsync(includeInactive: true, slug: slug)).SingleOrDefault()
+        ?? throw AppException.NotFound("Không tìm thấy chuyên mục");
+
+    public Task<CategoryItem> SaveCategoryAsync(int? id, string name, string? slug, string? description, int sortOrder, bool isActive, bool? isReviewCategory = null)
+    {
+        name = name.Trim();
+        var normalizedSlug = id is null ? TextHelper.Slugify(string.IsNullOrWhiteSpace(slug) ? name : slug) : "";
+        if (name.Length < 2 || (id is null && normalizedSlug.Length is < 1 or > 100))
+            throw AppException.BadRequest("Tên hoặc đường dẫn chuyên mục không hợp lệ");
+
+        return articles.SaveCategoryAsync(id, name, normalizedSlug,
+            string.IsNullOrWhiteSpace(description) ? null : description.Trim(), sortOrder, isActive, isReviewCategory);
+    }
+
+    public Task<PagedResult<ArticleListItem>> ListBookmarksAsync(int page, int pageSize, string? language = null) =>
+        articles.ListAsync(null, null, null, null, true, page, pageSize, bookmarkUserId: currentUser.Id,
+            language: ArticleLocales.Match(language) ?? ArticleLocales.Original);
+
+    public Task<bool> IsBookmarkedAsync(long id) => articles.IsBookmarkedAsync(currentUser.Id, id);
+
+    public Task SetBookmarkAsync(long id, bool saved) => articles.SetBookmarkAsync(currentUser.Id, id, saved);
+
+    public async Task<ArticleDetail> GetPublishedAsync(string slug, string? language = null) =>
+        await articles.GetBySlugAsync(slug, includeDraft: false, countView: true, ArticleLocales.Match(language) ?? ArticleLocales.Original)
         ?? throw AppException.NotFound("Không tìm thấy bài viết");
 
     public async Task<ArticleEditItem> GetForEditAsync(long id) =>
@@ -40,8 +73,8 @@ public sealed class ArticleService(ArticleRepository articles, ICurrentUser curr
 
     public Task<ArticleSaveResult> UpdateAsync(long id, ArticleSaveCommand cmd) => SaveAsync(id, cmd);
 
-    public Task<ArticleStatusResult> SetStatusAsync(long id, byte status) =>
-        articles.SetStatusAsync(id, status, currentUser.Id);
+    public Task<ArticleStatusResult> SetStatusAsync(long id, byte status, string? rowVer) =>
+        articles.SetStatusAsync(id, status, currentUser.Id, rowVer is null ? null : ParseRowVer(rowVer));
 
     public Task<IReadOnlyList<ArticleUpdateItem>> GetUpdatesAsync(long articleId) =>
         articles.GetUpdatesAsync(articleId);
@@ -61,14 +94,7 @@ public sealed class ArticleService(ArticleRepository articles, ICurrentUser curr
         if (slug.Length == 0)
             throw AppException.BadRequest("Không tạo được đường dẫn từ tiêu đề");
 
-        byte[]? rowVer = null;
-        if (id is not null)
-        {
-            if (string.IsNullOrEmpty(cmd.RowVer))
-                throw AppException.BadRequest("Thiếu rowVer, hãy tải lại bài trước khi lưu");
-            try { rowVer = Convert.FromBase64String(cmd.RowVer); }
-            catch (FormatException) { throw AppException.BadRequest("rowVer không hợp lệ"); }
-        }
+        var rowVer = id is null ? null : ParseRowVer(cmd.RowVer);
 
         var unaccent = TextHelper.RemoveDiacritics(cmd.Title);
 
@@ -81,14 +107,33 @@ public sealed class ArticleService(ArticleRepository articles, ICurrentUser curr
             Summary = string.IsNullOrWhiteSpace(cmd.Summary) ? null : cmd.Summary.Trim(),
             ContentJson = cmd.Content.GetRawText(),
             CoverImageUrl = string.IsNullOrWhiteSpace(cmd.CoverImageUrl) ? null : cmd.CoverImageUrl.Trim(),
-            LocationId = cmd.LocationId,
-            Latitude = cmd.Latitude,
-            Longitude = cmd.Longitude,
+            CategoryId = cmd.CategoryId,
+            IsFeatured = cmd.IsFeatured,
+            LocationId = cmd.Review is null ? cmd.LocationId : null,
+            Latitude = cmd.Review is null ? cmd.Latitude : null,
+            Longitude = cmd.Review is null ? cmd.Longitude : null,
+            ReviewJson = cmd.Review?.ToStorageJson(),
             EditorId = currentUser.Id,
             ChangeNote = string.IsNullOrWhiteSpace(cmd.ChangeNote) ? null : cmd.ChangeNote.Trim(),
             IsPublicNote = cmd.IsPublicNote,
             RowVer = rowVer
         });
+    }
+
+    internal static byte[] ParseRowVer(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            throw AppException.BadRequest("Thiếu phiên bản, hãy tải lại bài trước khi lưu");
+        try
+        {
+            var version = Convert.FromBase64String(value);
+            if (version.Length == 8) return version;
+        }
+        catch (FormatException)
+        {
+            // Giá trị không đúng định dạng Base64.
+        }
+        throw AppException.BadRequest("Phiên bản biên tập không hợp lệ");
     }
 
     private static string? CleanSearch(string? q) =>

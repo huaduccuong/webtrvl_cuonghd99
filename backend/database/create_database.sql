@@ -257,14 +257,173 @@ CREATE INDEX IX_Notifications_User ON dbo.Notifications (UserId, ReadAt, Created
     INSERT dbo.SchemaVersions (ScriptName) VALUES (N'migrations/0001_create_tables.sql');
 END
 GO
+-- >>> migrations/0002_editorial.sql
+IF NOT EXISTS (SELECT 1 FROM dbo.SchemaVersions WHERE ScriptName = N'migrations/0002_editorial.sql')
+BEGIN
+    EXEC (N'ALTER TABLE dbo.Categories ADD
+    Description NVARCHAR(300) NULL,
+    SortOrder INT NOT NULL CONSTRAINT DF_Categories_SortOrder DEFAULT (100),
+    IsActive BIT NOT NULL CONSTRAINT DF_Categories_IsActive DEFAULT (1);
+
+ALTER TABLE dbo.Articles ADD
+    IsFeatured BIT NOT NULL CONSTRAINT DF_Articles_IsFeatured DEFAULT (0),
+    EditVersion BIGINT NOT NULL CONSTRAINT DF_Articles_EditVersion DEFAULT (1);
+
+CREATE INDEX IX_Articles_Editorial ON dbo.Articles (Status, IsFeatured DESC, PublishedAt DESC, Id DESC);
+CREATE INDEX IX_Articles_Category ON dbo.Articles (CategoryId, Status, PublishedAt DESC, Id DESC);');
+    INSERT dbo.SchemaVersions (ScriptName) VALUES (N'migrations/0002_editorial.sql');
+END
+GO
+-- >>> migrations/0003_article_translations.sql
+IF NOT EXISTS (SELECT 1 FROM dbo.SchemaVersions WHERE ScriptName = N'migrations/0003_article_translations.sql')
+BEGIN
+    EXEC (N'CREATE TABLE dbo.ArticleTranslations (
+    ArticleId BIGINT NOT NULL CONSTRAINT FK_ArticleTranslations_Article REFERENCES dbo.Articles(Id),
+    Language VARCHAR(12) NOT NULL,
+    DraftTitle NVARCHAR(300) NOT NULL,
+    DraftSummary NVARCHAR(1000) NULL,
+    DraftContentJson NVARCHAR(MAX) NOT NULL,
+    DraftSourceVersion INT NOT NULL,
+    PublishedTitle NVARCHAR(300) NULL,
+    PublishedSummary NVARCHAR(1000) NULL,
+    PublishedContentJson NVARCHAR(MAX) NULL,
+    PublishedSourceVersion INT NULL,
+    UpdatedAt DATETIME2(3) NOT NULL CONSTRAINT DF_ArticleTranslations_UpdatedAt DEFAULT (SYSUTCDATETIME()),
+    EditorId BIGINT NOT NULL CONSTRAINT FK_ArticleTranslations_Editor REFERENCES dbo.Users(Id),
+    RowVer ROWVERSION NOT NULL,
+    CONSTRAINT PK_ArticleTranslations PRIMARY KEY (ArticleId, Language),
+    CONSTRAINT CK_ArticleTranslations_Draft CHECK (ISJSON(DraftContentJson) = 1),
+    CONSTRAINT CK_ArticleTranslations_Published CHECK (
+        (PublishedTitle IS NULL AND PublishedContentJson IS NULL AND PublishedSourceVersion IS NULL)
+        OR (PublishedTitle IS NOT NULL AND PublishedContentJson IS NOT NULL
+            AND ISJSON(PublishedContentJson) = 1 AND PublishedSourceVersion IS NOT NULL)
+    )
+);');
+    INSERT dbo.SchemaVersions (ScriptName) VALUES (N'migrations/0003_article_translations.sql');
+END
+GO
+-- >>> migrations/0004_product_reviews.sql
+IF NOT EXISTS (SELECT 1 FROM dbo.SchemaVersions WHERE ScriptName = N'migrations/0004_product_reviews.sql')
+BEGIN
+    EXEC (N'DROP INDEX IX_Articles_List ON dbo.Articles;
+ALTER TABLE dbo.Articles DROP CONSTRAINT FK_Articles_Locations;
+ALTER TABLE dbo.Articles ALTER COLUMN LocationId INT NULL;
+ALTER TABLE dbo.Articles WITH CHECK ADD CONSTRAINT FK_Articles_Locations
+    FOREIGN KEY (LocationId) REFERENCES dbo.Locations(Id);
+CREATE INDEX IX_Articles_List ON dbo.Articles (Status, LocationId, PublishedAt DESC);
+
+ALTER TABLE dbo.Articles ADD ReviewJson NVARCHAR(MAX) NULL
+    CONSTRAINT CK_Articles_ReviewJson CHECK (ISJSON(ReviewJson) = 1);
+ALTER TABLE dbo.ArticleRevisions ADD ReviewJson NVARCHAR(MAX) NULL;
+ALTER TABLE dbo.Categories ADD IsReviewCategory BIT NOT NULL
+    CONSTRAINT DF_Categories_IsReviewCategory DEFAULT (0);');
+    INSERT dbo.SchemaVersions (ScriptName) VALUES (N'migrations/0004_product_reviews.sql');
+END
+GO
+-- >>> procedures/articles/usp_ArticleTranslation_Get.sql
+CREATE OR ALTER PROCEDURE dbo.usp_ArticleTranslation_Get
+    @ArticleId BIGINT,
+    @Language VARCHAR(12)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT Language, DraftTitle AS Title, DraftSummary AS Summary, DraftContentJson AS ContentJson,
+        DraftSourceVersion AS SourceVersion, PublishedSourceVersion, UpdatedAt, RowVer
+    FROM dbo.ArticleTranslations
+    WHERE ArticleId = @ArticleId AND Language = @Language;
+END
+GO
+-- >>> procedures/articles/usp_ArticleTranslation_Save.sql
+CREATE OR ALTER PROCEDURE dbo.usp_ArticleTranslation_Save
+    @ArticleId BIGINT,
+    @Language VARCHAR(12),
+    @Title NVARCHAR(300),
+    @Summary NVARCHAR(1000),
+    @ContentJson NVARCHAR(MAX),
+    @SourceVersion INT,
+    @EditorId BIGINT,
+    @RowVer BINARY(8) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    BEGIN TRAN;
+
+    DECLARE @CurrentSourceVersion INT, @CurrentRowVer BINARY(8);
+    SELECT @CurrentSourceVersion = Version FROM dbo.Articles WITH (UPDLOCK) WHERE Id = @ArticleId;
+    IF @CurrentSourceVersion IS NULL
+        THROW 50404, N'Không tìm thấy bài gốc', 1;
+    IF @CurrentSourceVersion <> @SourceVersion
+        THROW 50409, N'Bài gốc đã thay đổi. Hãy tải lại bài và đối chiếu bản dịch.', 1;
+
+    SELECT @CurrentRowVer = RowVer FROM dbo.ArticleTranslations
+    WHERE ArticleId = @ArticleId AND Language = @Language;
+
+    IF @CurrentRowVer IS NULL AND @RowVer IS NULL
+        INSERT dbo.ArticleTranslations (ArticleId, Language, DraftTitle, DraftSummary, DraftContentJson, DraftSourceVersion, EditorId)
+        VALUES (@ArticleId, @Language, @Title, @Summary, @ContentJson, @SourceVersion, @EditorId);
+    ELSE
+    BEGIN
+        IF @CurrentRowVer IS NULL OR @RowVer IS NULL OR @CurrentRowVer <> @RowVer
+            THROW 50409, N'Bản dịch đã thay đổi. Hãy tải lại trước khi lưu.', 1;
+
+        UPDATE dbo.ArticleTranslations
+        SET DraftTitle = @Title, DraftSummary = @Summary, DraftContentJson = @ContentJson,
+            DraftSourceVersion = @SourceVersion, EditorId = @EditorId, UpdatedAt = SYSUTCDATETIME()
+        WHERE ArticleId = @ArticleId AND Language = @Language;
+    END
+
+    EXEC dbo.usp_ArticleTranslation_Get @ArticleId, @Language;
+    COMMIT;
+END
+GO
+-- >>> procedures/articles/usp_ArticleTranslation_SetPublished.sql
+CREATE OR ALTER PROCEDURE dbo.usp_ArticleTranslation_SetPublished
+    @ArticleId BIGINT,
+    @Language VARCHAR(12),
+    @IsPublished BIT,
+    @EditorId BIGINT,
+    @RowVer BINARY(8)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    BEGIN TRAN;
+
+    DECLARE @CurrentSourceVersion INT, @DraftSourceVersion INT, @CurrentRowVer BINARY(8), @ArticleStatus TINYINT;
+    SELECT @CurrentSourceVersion = Version, @ArticleStatus = Status
+    FROM dbo.Articles WITH (UPDLOCK) WHERE Id = @ArticleId;
+    SELECT @DraftSourceVersion = DraftSourceVersion, @CurrentRowVer = RowVer FROM dbo.ArticleTranslations
+    WHERE ArticleId = @ArticleId AND Language = @Language;
+
+    IF @DraftSourceVersion IS NULL
+        THROW 50404, N'Không tìm thấy bản dịch', 1;
+    IF @CurrentRowVer <> @RowVer
+        THROW 50409, N'Bản dịch đã thay đổi. Hãy tải lại trước khi đổi trạng thái.', 1;
+    IF @IsPublished = 1 AND @ArticleStatus <> 1
+        THROW 50409, N'Hãy xuất bản bài gốc trước khi xuất bản bản dịch.', 1;
+    IF @IsPublished = 1 AND @DraftSourceVersion <> @CurrentSourceVersion
+        THROW 50409, N'Bản dịch dựa trên phiên bản cũ của bài gốc. Hãy cập nhật và lưu lại.', 1;
+
+    UPDATE dbo.ArticleTranslations
+    SET PublishedTitle = CASE WHEN @IsPublished = 1 THEN DraftTitle END,
+        PublishedSummary = CASE WHEN @IsPublished = 1 THEN DraftSummary END,
+        PublishedContentJson = CASE WHEN @IsPublished = 1 THEN DraftContentJson END,
+        PublishedSourceVersion = CASE WHEN @IsPublished = 1 THEN DraftSourceVersion END,
+        EditorId = @EditorId, UpdatedAt = SYSUTCDATETIME()
+    WHERE ArticleId = @ArticleId AND Language = @Language;
+
+    EXEC dbo.usp_ArticleTranslation_Get @ArticleId, @Language;
+    COMMIT;
+END
+GO
 -- >>> procedures/articles/usp_Article_GetBySlug.sql
--- Chi tiết bài viết cho trang công khai. Trả về 3 bảng kết quả:
---   1. Bài viết   2. Khách sạn, dịch vụ gắn với bài   3. Thẻ
--- Luôn trả đủ 3 bảng (rỗng nếu không thấy bài) để C# đọc ổn định.
+-- Chi tiết công khai, địa điểm, thẻ và danh sách ngôn ngữ đã xuất bản.
 CREATE OR ALTER PROCEDURE dbo.usp_Article_GetBySlug
     @Slug         VARCHAR(200),
     @IncludeDraft BIT = 0,
-    @CountView    BIT = 1
+    @CountView    BIT = 1,
+    @Language     VARCHAR(12) = 'vi'
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -279,16 +438,24 @@ BEGIN
 
     -- 1. Bài viết
     SELECT
-        a.Id, a.Slug, a.Title, a.Summary, a.ContentJson, a.CoverImageUrl, a.Status, a.Version,
+        a.Id, a.Slug, COALESCE(tr.PublishedTitle, a.Title) AS Title,
+        CASE WHEN tr.Language IS NULL THEN a.Summary ELSE tr.PublishedSummary END AS Summary,
+        COALESCE(tr.PublishedContentJson, a.ContentJson) AS ContentJson,
+        COALESCE(tr.Language, 'vi') AS ContentLanguage,
+        CONVERT(BIT, CASE WHEN tr.PublishedSourceVersion < a.Version THEN 1 ELSE 0 END) AS IsTranslationOutdated,
+        a.CoverImageUrl, a.Status, a.Version, a.ReviewJson,
         a.PublishedAt, a.LastUpdatedAt, a.LastReviewedAt,
         a.RatingAvg, a.RatingCount, a.CommentCount, a.ViewCount,
         a.GeoPoint.Lat AS Latitude, a.GeoPoint.Long AS Longitude,
         l.Id AS LocationId, l.Name AS LocationName, l.Slug AS LocationSlug,
+        c.Name AS CategoryName, c.Slug AS CategorySlug,
         u.DisplayName AS AuthorName
     FROM dbo.Articles a
-    JOIN dbo.Locations l ON l.Id = a.LocationId
+    LEFT JOIN dbo.Locations l ON l.Id = a.LocationId
     JOIN dbo.Users u     ON u.Id = a.AuthorId
-    WHERE a.Id = @Id;
+    LEFT JOIN dbo.Categories c ON c.Id = a.CategoryId
+    LEFT JOIN dbo.ArticleTranslations tr ON tr.ArticleId = a.Id AND tr.Language = @Language AND tr.PublishedTitle IS NOT NULL
+    WHERE a.Id = @Id AND (@IncludeDraft = 1 OR a.Status = 1);
 
     -- 2. Khách sạn, dịch vụ gắn với bài
     SELECT
@@ -305,6 +472,12 @@ BEGIN
     JOIN dbo.Tags t ON t.Id = at.TagId
     WHERE at.ArticleId = @Id
     ORDER BY t.Name;
+
+    SELECT tr.Language
+    FROM dbo.ArticleTranslations tr
+    JOIN dbo.Articles a ON a.Id = tr.ArticleId AND a.Status = 1
+    WHERE tr.ArticleId = @Id AND tr.PublishedTitle IS NOT NULL
+    ORDER BY tr.Language;
 END
 GO
 -- >>> procedures/articles/usp_Article_GetForEdit.sql
@@ -316,9 +489,10 @@ BEGIN
     SET NOCOUNT ON;
 
     SELECT
-        a.Id, a.Slug, a.Title, a.Summary, a.ContentJson, a.CoverImageUrl,
+        a.Id, a.Slug, a.Title, a.Summary, a.ContentJson, a.CoverImageUrl, a.ReviewJson,
         a.LocationId, a.GeoPoint.Lat AS Latitude, a.GeoPoint.Long AS Longitude,
-        a.Status, a.Version, a.PublishedAt, a.LastUpdatedAt, a.RowVer
+        a.CategoryId, a.IsFeatured, a.Status, a.Version, a.PublishedAt, a.LastUpdatedAt,
+        CONVERT(BINARY(8), a.EditVersion) AS RowVer
     FROM dbo.Articles a
     WHERE a.Id = @Id;
 END
@@ -350,7 +524,14 @@ CREATE OR ALTER PROCEDURE dbo.usp_Article_List
     @Status         TINYINT       = NULL,
     @PublishedOnly  BIT           = 1,
     @Page           INT           = 1,
-    @PageSize       INT           = 12
+    @PageSize       INT           = 12,
+    @CategorySlug   VARCHAR(100)  = NULL,
+    @FeaturedOnly   BIT           = 0,
+    @MostViewed     BIT           = 0,
+    @BookmarkUserId BIGINT        = NULL,
+    @Language       VARCHAR(12)   = 'vi',
+    @ReviewOnly     BIT           = NULL,
+    @VouchersOnly   BIT           = 0
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -369,25 +550,63 @@ BEGIN
             THROW 50404, N'Khu vực không tồn tại', 1;
     END
 
-    SELECT
-        a.Id, a.Slug, a.Title, a.Summary, a.CoverImageUrl, a.Status,
-        a.PublishedAt, a.LastUpdatedAt, a.RatingAvg, a.RatingCount, a.CommentCount, a.ViewCount,
-        l.Name AS LocationName, l.Slug AS LocationSlug,
-        u.DisplayName AS AuthorName,
-        COUNT(*) OVER () AS TotalCount
+    DECLARE @Now DATETIMEOFFSET = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00');
+
+    SELECT a.Id, b.CreatedAt AS SavedAt
+    INTO #Matches
     FROM dbo.Articles a
-    JOIN dbo.Locations l ON l.Id = a.LocationId
-    JOIN dbo.Users u     ON u.Id = a.AuthorId
+    LEFT JOIN dbo.Locations l ON l.Id = a.LocationId
+    LEFT JOIN dbo.Categories c ON c.Id = a.CategoryId
+    LEFT JOIN dbo.Bookmarks b ON b.ArticleId = a.Id AND b.UserId = @BookmarkUserId
+    LEFT JOIN dbo.ArticleTranslations tr ON tr.ArticleId = a.Id AND tr.Language = @Language AND tr.PublishedTitle IS NOT NULL
     WHERE (@Status IS NULL OR a.Status = @Status)
       AND (@LocationId IS NULL OR a.LocationId = @LocationId OR l.ParentId = @LocationId)
+      AND (@CategorySlug IS NULL OR c.Slug = @CategorySlug)
+      AND (@FeaturedOnly = 0 OR a.IsFeatured = 1)
+      AND (@BookmarkUserId IS NULL OR b.ArticleId IS NOT NULL)
+      AND (@ReviewOnly IS NULL OR @ReviewOnly = CONVERT(BIT, CASE WHEN a.ReviewJson IS NULL THEN 0 ELSE 1 END))
+      AND (@VouchersOnly = 0 OR EXISTS (
+          SELECT 1 FROM OPENJSON(a.ReviewJson, '$.offers')
+          WITH (StartsAt VARCHAR(40) '$.startsAt', EndsAt VARCHAR(40) '$.endsAt') offer
+          WHERE TRY_CONVERT(DATETIMEOFFSET, offer.EndsAt) > @Now
+            AND (offer.StartsAt IS NULL OR TRY_CONVERT(DATETIMEOFFSET, offer.StartsAt) <= @Now)
+      ))
       AND (@Search IS NULL
-           OR a.Title LIKE N'%' + @Search + N'%'
-           OR (@SearchUnaccent IS NOT NULL AND a.TitleUnaccent LIKE '%' + @SearchUnaccent + '%'))
+           OR CHARINDEX(@Search, a.Title) > 0
+           OR CHARINDEX(@Search, a.Summary COLLATE Latin1_General_100_CI_AI) > 0
+           OR CHARINDEX(@Search, tr.PublishedTitle COLLATE Latin1_General_100_CI_AI) > 0
+           OR CHARINDEX(@Search, tr.PublishedSummary COLLATE Latin1_General_100_CI_AI) > 0
+           OR CHARINDEX(@Search, l.Name COLLATE Latin1_General_100_CI_AI) > 0
+           OR CHARINDEX(@Search, JSON_VALUE(a.ReviewJson, '$.productName') COLLATE Latin1_General_100_CI_AI) > 0
+           OR (@SearchUnaccent IS NOT NULL AND CHARINDEX(@SearchUnaccent, a.TitleUnaccent) > 0));
+
+    DECLARE @Total INT = @@ROWCOUNT;
+
+    SELECT
+        a.Id, a.Slug, COALESCE(tr.PublishedTitle, a.Title) AS Title,
+        CASE WHEN tr.Language IS NULL THEN a.Summary ELSE tr.PublishedSummary END AS Summary,
+        COALESCE(tr.Language, 'vi') AS ContentLanguage, a.CoverImageUrl, a.Status, a.IsFeatured,
+        a.PublishedAt, a.LastUpdatedAt, a.RatingAvg, a.RatingCount, a.CommentCount, a.ViewCount,
+        l.Name AS LocationName, l.Slug AS LocationSlug,
+        c.Name AS CategoryName, c.Slug AS CategorySlug,
+        u.DisplayName AS AuthorName,
+        CONVERT(BIT, CASE WHEN a.ReviewJson IS NULL THEN 0 ELSE 1 END) AS IsReview
+    FROM #Matches m
+    JOIN dbo.Articles a ON a.Id = m.Id
+    LEFT JOIN dbo.Locations l ON l.Id = a.LocationId
+    JOIN dbo.Users u     ON u.Id = a.AuthorId
+    LEFT JOIN dbo.Categories c ON c.Id = a.CategoryId
+    LEFT JOIN dbo.ArticleTranslations tr ON tr.ArticleId = a.Id AND tr.Language = @Language AND tr.PublishedTitle IS NOT NULL
+    WHERE @PublishedOnly = 0 OR a.Status = 1
     ORDER BY
+        m.SavedAt DESC,
+        CASE WHEN @MostViewed = 1 THEN a.ViewCount END DESC,
         CASE WHEN @PublishedOnly = 1 THEN a.PublishedAt END DESC,
-        a.LastUpdatedAt DESC
-    OFFSET (@Page - 1) * @PageSize ROWS
+        a.LastUpdatedAt DESC, a.Id DESC
+    OFFSET (CONVERT(BIGINT, @Page) - 1) * @PageSize ROWS
     FETCH NEXT @PageSize ROWS ONLY;
+
+    SELECT @Total;
 END
 GO
 -- >>> procedures/articles/usp_Article_Save.sql
@@ -401,13 +620,16 @@ CREATE OR ALTER PROCEDURE dbo.usp_Article_Save
     @Summary       NVARCHAR(1000) = NULL,
     @ContentJson   NVARCHAR(MAX),
     @CoverImageUrl NVARCHAR(1000) = NULL,
-    @LocationId    INT,
+    @LocationId    INT            = NULL,
     @Latitude      FLOAT          = NULL,
     @Longitude     FLOAT          = NULL,
     @EditorId      BIGINT,
     @ChangeNote    NVARCHAR(500)  = NULL,
     @IsPublicNote  BIT            = 0,
-    @RowVer        BINARY(8)      = NULL
+    @RowVer        BINARY(8)      = NULL,
+    @CategoryId    INT            = NULL,
+    @IsFeatured    BIT            = NULL,
+    @ReviewJson    NVARCHAR(MAX)  = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -416,8 +638,14 @@ BEGIN
     IF ISJSON(@ContentJson) <> 1
         THROW 50400, N'Nội dung bài viết không đúng định dạng JSON', 1;
 
-    IF NOT EXISTS (SELECT 1 FROM dbo.Locations WHERE Id = @LocationId)
+    IF @LocationId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Locations WHERE Id = @LocationId)
         THROW 50400, N'Khu vực không tồn tại', 1;
+
+    IF @Id IS NULL AND @ReviewJson IS NULL AND @LocationId IS NULL
+        THROW 50400, N'Vui lòng chọn khu vực cho bài du lịch', 1;
+
+    IF @CategoryId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = @CategoryId)
+        THROW 50400, N'Chuyên mục không tồn tại', 1;
 
     IF EXISTS (SELECT 1 FROM dbo.Articles WHERE Slug = @Slug AND (@Id IS NULL OR Id <> @Id))
         THROW 50409, N'Đường dẫn (slug) này đã được dùng cho bài khác', 1;
@@ -429,20 +657,38 @@ BEGIN
     IF @Latitude IS NOT NULL AND @Longitude IS NOT NULL
         SET @Geo = geography::Point(@Latitude, @Longitude, 4326);
 
-    DECLARE @Version INT;
+    DECLARE @Version INT, @SubmittedReview BIT = CASE WHEN @ReviewJson IS NULL THEN 0 ELSE 1 END;
 
     BEGIN TRAN;
 
     IF @Id IS NULL
     BEGIN
-        INSERT dbo.Articles (Slug, Title, TitleUnaccent, Summary, ContentJson, CoverImageUrl, LocationId, GeoPoint, AuthorId)
-        VALUES (@Slug, @Title, @TitleUnaccent, @Summary, @ContentJson, @CoverImageUrl, @LocationId, @Geo, @EditorId);
+        INSERT dbo.Articles (Slug, Title, TitleUnaccent, Summary, ContentJson, CoverImageUrl, LocationId, GeoPoint, AuthorId, CategoryId, IsFeatured, ReviewJson)
+        VALUES (@Slug, @Title, @TitleUnaccent, @Summary, @ContentJson, @CoverImageUrl, @LocationId, @Geo, @EditorId, @CategoryId, COALESCE(@IsFeatured, 0), @ReviewJson);
 
         SET @Id = SCOPE_IDENTITY();
         SET @Version = 1;
     END
     ELSE
     BEGIN
+        DECLARE @ExistingReview NVARCHAR(MAX), @CurrentStatus TINYINT, @CurrentVersion BIGINT;
+        SELECT @ExistingReview = ReviewJson, @CurrentStatus = Status, @CurrentVersion = EditVersion
+        FROM dbo.Articles WITH (UPDLOCK)
+        WHERE Id = @Id;
+
+        IF @CurrentStatus IS NULL
+            THROW 50404, N'Bài viết không tồn tại', 1;
+        IF @CurrentVersion <> CONVERT(BIGINT, @RowVer)
+            THROW 50409, N'Bài đã có người khác sửa. Hãy tải lại trang trước khi lưu.', 1;
+
+        SET @ReviewJson = COALESCE(@ReviewJson, @ExistingReview);
+        IF @ReviewJson IS NULL AND @LocationId IS NULL
+            THROW 50400, N'Vui lòng chọn khu vực cho bài du lịch', 1;
+        IF @CurrentStatus = 1 AND @ReviewJson IS NOT NULL
+            AND (NOT EXISTS (SELECT 1 FROM OPENJSON(@ReviewJson, '$.sources'))
+                OR NOT EXISTS (SELECT 1 FROM OPENJSON(@ContentJson)))
+            THROW 50400, N'Bài review công khai cần có nội dung và ít nhất một nguồn tham khảo', 1;
+
         UPDATE dbo.Articles
         SET Slug          = @Slug,
             Title         = @Title,
@@ -450,29 +696,24 @@ BEGIN
             Summary       = @Summary,
             ContentJson   = @ContentJson,
             CoverImageUrl = @CoverImageUrl,
+            CategoryId    = CASE WHEN @SubmittedReview = 0 THEN COALESCE(@CategoryId, CategoryId) ELSE @CategoryId END,
+            IsFeatured    = COALESCE(@IsFeatured, IsFeatured),
             LocationId    = @LocationId,
             GeoPoint      = @Geo,
+            ReviewJson    = @ReviewJson,
             LastUpdatedAt = SYSUTCDATETIME(),
-            @Version      = Version = Version + 1
-        WHERE Id = @Id AND RowVer = @RowVer;
-
-        IF @@ROWCOUNT = 0
-        BEGIN
-            IF NOT EXISTS (SELECT 1 FROM dbo.Articles WHERE Id = @Id)
-                THROW 50404, N'Bài viết không tồn tại', 1;
-
-            THROW 50409, N'Bài đã có người khác sửa. Hãy tải lại trang trước khi lưu.', 1;
-        END
+            @Version      = Version = Version + 1,
+            EditVersion   = EditVersion + 1
+        WHERE Id = @Id;
     END
 
-    INSERT dbo.ArticleRevisions (ArticleId, Version, Title, ContentJson, EditorId, ChangeNote, IsPublicNote)
-    VALUES (@Id, @Version, @Title, @ContentJson, @EditorId, @ChangeNote, @IsPublicNote);
+    INSERT dbo.ArticleRevisions (ArticleId, Version, Title, ContentJson, EditorId, ChangeNote, IsPublicNote, ReviewJson)
+    VALUES (@Id, @Version, @Title, @ContentJson, @EditorId, @ChangeNote, @IsPublicNote, @ReviewJson);
 
-    COMMIT;
-
-    SELECT Id, Slug, Version, RowVer
+    SELECT Id, Slug, Version, CONVERT(BINARY(8), EditVersion) AS RowVer
     FROM dbo.Articles
     WHERE Id = @Id;
+    COMMIT;
 END
 GO
 -- >>> procedures/articles/usp_Article_SetPlaces.sql
@@ -530,7 +771,8 @@ GO
 CREATE OR ALTER PROCEDURE dbo.usp_Article_SetStatus
     @Id       BIGINT,
     @Status   TINYINT,
-    @EditorId BIGINT
+    @EditorId BIGINT,
+    @RowVer   BINARY(8) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -539,14 +781,29 @@ BEGIN
     IF @Status NOT IN (0, 1, 2)
         THROW 50400, N'Trạng thái không hợp lệ', 1;
 
-    IF NOT EXISTS (SELECT 1 FROM dbo.Articles WHERE Id = @Id)
+    BEGIN TRAN;
+    DECLARE @CurrentStatus TINYINT, @CurrentVersion BIGINT, @ReviewJson NVARCHAR(MAX), @ContentJson NVARCHAR(MAX);
+    SELECT @CurrentStatus = Status, @CurrentVersion = EditVersion, @ReviewJson = ReviewJson, @ContentJson = ContentJson
+    FROM dbo.Articles WITH (UPDLOCK) WHERE Id = @Id;
+
+    IF @CurrentStatus IS NULL
         THROW 50404, N'Bài viết không tồn tại', 1;
 
-    BEGIN TRAN;
+    IF @RowVer IS NOT NULL AND @CurrentVersion <> CONVERT(BIGINT, @RowVer)
+        THROW 50409, N'Bài đã có người khác sửa. Hãy tải lại trang trước khi đổi trạng thái.', 1;
+
+    IF @Status = 1 AND @ReviewJson IS NOT NULL
+        AND (NOT EXISTS (SELECT 1 FROM OPENJSON(@ReviewJson, '$.sources'))
+            OR NOT EXISTS (SELECT 1 FROM OPENJSON(@ContentJson)))
+        THROW 50400, N'Bài review công khai cần có nội dung và ít nhất một nguồn tham khảo', 1;
+
+    IF @Status <> @CurrentStatus
+    BEGIN
         UPDATE dbo.Articles
         SET Status        = @Status,
             PublishedAt   = CASE WHEN @Status = 1 AND PublishedAt IS NULL THEN SYSUTCDATETIME() ELSE PublishedAt END,
-            LastUpdatedAt = CASE WHEN @Status = 1 THEN SYSUTCDATETIME() ELSE LastUpdatedAt END
+            LastUpdatedAt = SYSUTCDATETIME(),
+            EditVersion   = EditVersion + 1
         WHERE Id = @Id;
 
         IF @Status = 1
@@ -554,11 +811,98 @@ BEGIN
             SELECT b.UserId, 2, CONCAT(N'{"articleId":', @Id, N'}')
             FROM dbo.Bookmarks b
             WHERE b.ArticleId = @Id AND b.UserId <> @EditorId;
-    COMMIT;
+    END
 
-    SELECT Id, Status, PublishedAt, LastUpdatedAt, RowVer
+    SELECT Id, Status, PublishedAt, LastUpdatedAt, CONVERT(BINARY(8), EditVersion) AS RowVer
     FROM dbo.Articles
     WHERE Id = @Id;
+    COMMIT;
+END
+GO
+-- >>> procedures/articles/usp_Bookmark_Get.sql
+CREATE OR ALTER PROCEDURE dbo.usp_Bookmark_Get
+    @UserId BIGINT,
+    @ArticleId BIGINT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT CONVERT(BIT, CASE WHEN EXISTS (
+        SELECT 1 FROM dbo.Bookmarks WHERE UserId = @UserId AND ArticleId = @ArticleId
+    ) THEN 1 ELSE 0 END);
+END
+GO
+-- >>> procedures/articles/usp_Bookmark_Set.sql
+CREATE OR ALTER PROCEDURE dbo.usp_Bookmark_Set
+    @UserId BIGINT,
+    @ArticleId BIGINT,
+    @Saved BIT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    IF @Saved = 0
+        DELETE dbo.Bookmarks WHERE UserId = @UserId AND ArticleId = @ArticleId;
+    ELSE
+    BEGIN
+        BEGIN TRAN;
+        IF NOT EXISTS (SELECT 1 FROM dbo.Articles WITH (HOLDLOCK) WHERE Id = @ArticleId AND Status = 1)
+            THROW 50404, N'Không tìm thấy bài viết', 1;
+
+        IF NOT EXISTS (SELECT 1 FROM dbo.Bookmarks WITH (UPDLOCK, HOLDLOCK) WHERE UserId = @UserId AND ArticleId = @ArticleId)
+            INSERT dbo.Bookmarks (UserId, ArticleId) VALUES (@UserId, @ArticleId);
+        COMMIT;
+    END
+END
+GO
+-- >>> procedures/articles/usp_Category_List.sql
+CREATE OR ALTER PROCEDURE dbo.usp_Category_List
+    @IncludeInactive BIT = 0,
+    @Slug VARCHAR(100) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT Id, Name, Slug, Description, SortOrder, IsActive, IsReviewCategory
+    FROM dbo.Categories
+    WHERE (@IncludeInactive = 1 OR IsActive = 1) AND (@Slug IS NULL OR Slug = @Slug)
+    ORDER BY SortOrder, Id;
+END
+GO
+-- >>> procedures/articles/usp_Category_Save.sql
+CREATE OR ALTER PROCEDURE dbo.usp_Category_Save
+    @Id INT = NULL,
+    @Name NVARCHAR(100),
+    @Slug VARCHAR(100),
+    @Description NVARCHAR(300) = NULL,
+    @SortOrder INT,
+    @IsActive BIT,
+    @IsReviewCategory BIT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    BEGIN TRY
+        IF @Id IS NULL
+            INSERT dbo.Categories (Name, Slug, Description, SortOrder, IsActive, IsReviewCategory)
+            OUTPUT inserted.Id, inserted.Name, inserted.Slug, inserted.Description, inserted.SortOrder, inserted.IsActive, inserted.IsReviewCategory
+            VALUES (@Name, @Slug, @Description, @SortOrder, @IsActive, COALESCE(@IsReviewCategory, 0));
+        ELSE
+        BEGIN
+            -- Giữ nguyên slug khi đổi tên để đường dẫn đã chia sẻ tiếp tục hoạt động.
+            UPDATE dbo.Categories
+            SET Name = @Name, Description = @Description, SortOrder = @SortOrder, IsActive = @IsActive,
+                IsReviewCategory = COALESCE(@IsReviewCategory, IsReviewCategory)
+            OUTPUT inserted.Id, inserted.Name, inserted.Slug, inserted.Description, inserted.SortOrder, inserted.IsActive, inserted.IsReviewCategory
+            WHERE Id = @Id;
+            IF @@ROWCOUNT = 0
+                THROW 50404, N'Không tìm thấy chuyên mục', 1;
+        END
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() IN (2601, 2627)
+            THROW 50409, N'Đường dẫn chuyên mục đã được sử dụng', 1;
+        THROW;
+    END CATCH;
 END
 GO
 -- >>> procedures/auth/usp_RefreshToken_Create.sql
@@ -821,7 +1165,11 @@ BEGIN
         THROW 50403, N'Bạn không có quyền xoá bình luận này', 1;
 
     BEGIN TRAN;
-        UPDATE dbo.Comments SET Status = 3 WHERE Id = @CommentId;
+        UPDATE dbo.Comments SET @Status = Status, Status = 3
+        WHERE Id = @CommentId AND Status <> 3;
+
+        IF @@ROWCOUNT = 0
+            THROW 50404, N'Bình luận không tồn tại', 1;
 
         IF @Status = 1
         BEGIN
@@ -887,6 +1235,24 @@ BEGIN
     JOIN dbo.Users u ON u.Id = c.UserId
     WHERE c.Status = 1
     ORDER BY c.Id ASC;
+END
+GO
+-- >>> procedures/comments/usp_Comment_ListForModeration.sql
+CREATE OR ALTER PROCEDURE dbo.usp_Comment_ListForModeration
+    @BeforeId BIGINT = NULL,
+    @PageSize INT = 20
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT TOP (@PageSize)
+        c.Id, c.ParentId, c.Content, c.CreatedAt, c.LikeCount,
+        a.Title AS ArticleTitle, a.Slug AS ArticleSlug, a.Status AS ArticleStatus,
+        u.DisplayName
+    FROM dbo.Comments c
+    JOIN dbo.Articles a ON a.Id = c.ArticleId
+    JOIN dbo.Users u ON u.Id = c.UserId
+    WHERE c.Status = 1 AND (@BeforeId IS NULL OR c.Id < @BeforeId)
+    ORDER BY c.Id DESC;
 END
 GO
 -- >>> procedures/comments/usp_Comment_ToggleLike.sql
@@ -1221,6 +1587,8 @@ USING (
         (N'Hà Nội',            'ha-noi',      'mien-bac',   21.028500, 105.854200, 1),
         (N'Sa Pa',             'sa-pa',       'mien-bac',   22.336400, 103.843800, 2),
         (N'Hạ Long',           'ha-long',     'mien-bac',   20.910100, 107.183900, 3),
+        (N'Ninh Bình',         'ninh-binh',   'mien-bac',   20.250600, 105.974500, 4),
+        (N'Hà Giang',          'ha-giang',    'mien-bac',   22.823300, 104.983600, 5),
         (N'Huế',               'hue',         'mien-trung', 16.463700, 107.590900, 1),
         (N'Đà Nẵng',           'da-nang',     'mien-trung', 16.054400, 108.202200, 2),
         (N'Hội An',            'hoi-an',      'mien-trung', 15.880100, 108.338000, 3),
@@ -1262,4 +1630,27 @@ BEGIN
         INSERT (Type, Name, Slug, Address, LocationId, GeoPoint, StarRating, PriceFrom, PriceTo)
         VALUES (s.Type, s.Name, s.Slug, s.Address, @DaLat, geography::Point(s.Lat, s.Lng, 4326), s.StarRating, s.PriceFrom, s.PriceTo);
 END
+GO
+-- >>> seed/0004_categories.sql
+INSERT dbo.Categories (Name, Slug, Description, SortOrder)
+SELECT s.Name, s.Slug, s.Description, s.SortOrder
+FROM (VALUES
+    (N'Điểm đến', 'diem-den', N'Từ những miền đất quen đến các điểm dừng chân ít người biết.', 10),
+    (N'Ẩm thực', 'am-thuc', N'Những câu chuyện về món ăn, người nấu và hương vị địa phương.', 20),
+    (N'Trải nghiệm', 'trai-nghiem', N'Những cách mới để khám phá thiên nhiên, văn hóa và con người.', 30),
+    (N'Cẩm nang', 'cam-nang', N'Lịch trình, cách di chuyển và kinh nghiệm chuẩn bị cho chuyến đi.', 40),
+    (N'Ở đâu', 'o-dau', N'Gợi ý lưu trú và những chốn nghỉ chân đáng nhớ.', 50)
+) AS s (Name, Slug, Description, SortOrder)
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Categories c WHERE c.Slug = s.Slug);
+GO
+-- >>> seed/0005_review_categories.sql
+INSERT dbo.Categories (Name, Slug, Description, SortOrder, IsReviewCategory)
+SELECT s.Name, s.Slug, s.Description, s.SortOrder, 1
+FROM (VALUES
+    (N'Công nghệ', 'cong-nghe', N'Thiết bị và phụ kiện cho công việc, học tập và giải trí.', 10),
+    (N'Gia dụng', 'gia-dung', N'Đồ dùng hữu ích cho căn bếp và không gian sống.', 20),
+    (N'Làm đẹp', 'lam-dep', N'Sản phẩm chăm sóc cá nhân và làm đẹp.', 30),
+    (N'Đời sống', 'doi-song', N'Đồ dùng thường ngày và những món đáng cân nhắc.', 40)
+) AS s (Name, Slug, Description, SortOrder)
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Categories c WHERE c.Slug = s.Slug);
 GO

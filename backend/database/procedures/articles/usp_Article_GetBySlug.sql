@@ -1,10 +1,9 @@
--- Chi tiết bài viết cho trang công khai. Trả về 3 bảng kết quả:
---   1. Bài viết   2. Khách sạn, dịch vụ gắn với bài   3. Thẻ
--- Luôn trả đủ 3 bảng (rỗng nếu không thấy bài) để C# đọc ổn định.
+-- Chi tiết công khai, địa điểm, thẻ và danh sách ngôn ngữ đã xuất bản.
 CREATE OR ALTER PROCEDURE dbo.usp_Article_GetBySlug
     @Slug         VARCHAR(200),
     @IncludeDraft BIT = 0,
-    @CountView    BIT = 1
+    @CountView    BIT = 1,
+    @Language     VARCHAR(12) = 'vi'
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -19,16 +18,24 @@ BEGIN
 
     -- 1. Bài viết
     SELECT
-        a.Id, a.Slug, a.Title, a.Summary, a.ContentJson, a.CoverImageUrl, a.Status, a.Version,
+        a.Id, a.Slug, COALESCE(tr.PublishedTitle, a.Title) AS Title,
+        CASE WHEN tr.Language IS NULL THEN a.Summary ELSE tr.PublishedSummary END AS Summary,
+        COALESCE(tr.PublishedContentJson, a.ContentJson) AS ContentJson,
+        COALESCE(tr.Language, 'vi') AS ContentLanguage,
+        CONVERT(BIT, CASE WHEN tr.PublishedSourceVersion < a.Version THEN 1 ELSE 0 END) AS IsTranslationOutdated,
+        a.CoverImageUrl, a.Status, a.Version, a.ReviewJson,
         a.PublishedAt, a.LastUpdatedAt, a.LastReviewedAt,
         a.RatingAvg, a.RatingCount, a.CommentCount, a.ViewCount,
         a.GeoPoint.Lat AS Latitude, a.GeoPoint.Long AS Longitude,
         l.Id AS LocationId, l.Name AS LocationName, l.Slug AS LocationSlug,
+        c.Name AS CategoryName, c.Slug AS CategorySlug,
         u.DisplayName AS AuthorName
     FROM dbo.Articles a
-    JOIN dbo.Locations l ON l.Id = a.LocationId
+    LEFT JOIN dbo.Locations l ON l.Id = a.LocationId
     JOIN dbo.Users u     ON u.Id = a.AuthorId
-    WHERE a.Id = @Id;
+    LEFT JOIN dbo.Categories c ON c.Id = a.CategoryId
+    LEFT JOIN dbo.ArticleTranslations tr ON tr.ArticleId = a.Id AND tr.Language = @Language AND tr.PublishedTitle IS NOT NULL
+    WHERE a.Id = @Id AND (@IncludeDraft = 1 OR a.Status = 1);
 
     -- 2. Khách sạn, dịch vụ gắn với bài
     SELECT
@@ -45,4 +52,10 @@ BEGIN
     JOIN dbo.Tags t ON t.Id = at.TagId
     WHERE at.ArticleId = @Id
     ORDER BY t.Name;
+
+    SELECT tr.Language
+    FROM dbo.ArticleTranslations tr
+    JOIN dbo.Articles a ON a.Id = tr.ArticleId AND a.Status = 1
+    WHERE tr.ArticleId = @Id AND tr.PublishedTitle IS NOT NULL
+    ORDER BY tr.Language;
 END

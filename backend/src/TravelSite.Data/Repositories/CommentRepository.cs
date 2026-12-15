@@ -54,4 +54,15 @@ public sealed class CommentRepository(DbConnectionFactory db)
         return await conn.QuerySingleAsync<LikeResult>("dbo.usp_Comment_ToggleLike",
             new { CommentId = commentId, UserId = userId }, commandType: Proc);
     }
+
+    public async Task<ModerationPage> ListForModerationAsync(long? beforeId, int pageSize)
+    {
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        using var conn = db.Create();
+        var rows = (await conn.QueryAsync<ModerationComment>("dbo.usp_Comment_ListForModeration",
+            new { BeforeId = beforeId, PageSize = pageSize + 1 }, commandType: Proc)).AsList();
+        return rows.Count > pageSize
+            ? new ModerationPage(rows.GetRange(0, pageSize), rows[pageSize - 1].Id)
+            : new ModerationPage(rows, null);
+    }
 }

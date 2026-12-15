@@ -17,9 +17,11 @@ public sealed class ArticlesAdminController(ArticleService articles) : Controlle
     public Task<PagedResult<ArticleListItem>> List(
         [FromQuery] string? q,
         [FromQuery] byte? status,
+        [FromQuery] string? category,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 20) =>
-        articles.ListForAdminAsync(q, status, page, pageSize);
+        [FromQuery] int pageSize = 20,
+        [FromQuery] bool? reviewOnly = null) =>
+        articles.ListForAdminAsync(q, status, category, page, pageSize, reviewOnly);
 
     [HttpGet("{id:long}")]
     public Task<ArticleEditItem> Get(long id) => articles.GetForEditAsync(id);
@@ -32,7 +34,7 @@ public sealed class ArticlesAdminController(ArticleService articles) : Controlle
 
     [Authorize(Policy = Permissions.ArticlePublish)]
     [HttpPost("{id:long}/status")]
-    public Task<ArticleStatusResult> SetStatus(long id, SetStatusRequest req) => articles.SetStatusAsync(id, req.Status);
+    public Task<ArticleStatusResult> SetStatus(long id, SetStatusRequest req) => articles.SetStatusAsync(id, req.Status, req.RowVer);
 
     [HttpPut("{id:long}/places")]
     public async Task<IActionResult> SetPlaces(long id, SetPlacesRequest req)
@@ -43,5 +45,5 @@ public sealed class ArticlesAdminController(ArticleService articles) : Controlle
 
     private static ArticleSaveCommand ToCommand(ArticleSaveRequest r) => new(
         r.Title, r.Slug, r.Summary, r.Content, r.CoverImageUrl, r.LocationId,
-        r.Latitude, r.Longitude, r.ChangeNote, r.IsPublicNote, r.RowVer);
+        r.Latitude, r.Longitude, r.ChangeNote, r.IsPublicNote, r.RowVer, r.CategoryId, r.IsFeatured, r.Review);
 }

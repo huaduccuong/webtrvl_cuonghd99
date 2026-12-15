@@ -30,7 +30,8 @@ public sealed partial class DatabaseMigrator(IOptions<DatabaseOptions> options, 
         if (!Directory.Exists(scriptsRoot))
             throw new DirectoryNotFoundException($"Không thấy thư mục script: {scriptsRoot}");
 
-        await EnsureDatabaseAsync(ct);
+        if (options.Value.CreateIfMissing)
+            await EnsureDatabaseAsync(ct);
 
         await using var conn = new SqlConnection(_connectionString);
         await conn.OpenAsync(ct);

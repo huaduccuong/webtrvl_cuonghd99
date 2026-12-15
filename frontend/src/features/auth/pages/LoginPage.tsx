@@ -5,6 +5,8 @@ import { Controller, useForm } from 'react-hook-form';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { z } from 'zod';
 import { getErrorMessage } from '../../../utils/errors';
+import { StoryImage } from '../../articles/components/StoryImage';
+import { useLocale } from '../../../common/i18n/LocaleProvider';
 import { useAuth } from '../useAuth';
 
 const schema = z.object({
@@ -14,13 +16,15 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>;
 
 export function LoginPage() {
+  const { t } = useLocale();
   const { user, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [error, setError] = useState<string | null>(null);
 
   // Trang người dùng định vào trước khi bị chuyển tới đăng nhập
-  const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? '/';
+  const destination = (location.state as { from?: { pathname: string; search?: string; hash?: string } } | null)?.from;
+  const from = destination ? { pathname: destination.pathname, search: destination.search, hash: destination.hash } : '/';
 
   const { control, handleSubmit, formState } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -40,13 +44,13 @@ export function LoginPage() {
   });
 
   return (
-    <AuthCard title="Đăng nhập">
+    <AuthCard title={t('signIn')}>
       <form onSubmit={onSubmit} className="space-y-4">
         {error && <Alert type="error" showIcon title={error} />}
         <Field label="Email" error={formState.errors.email?.message}>
           <Controller name="email" control={control} render={({ field }) => <Input {...field} size="large" autoComplete="email" />} />
         </Field>
-        <Field label="Mật khẩu" error={formState.errors.password?.message}>
+        <Field label={t('password')} error={formState.errors.password?.message}>
           <Controller
             name="password"
             control={control}
@@ -54,10 +58,10 @@ export function LoginPage() {
           />
         </Field>
         <Button type="primary" htmlType="submit" size="large" block loading={formState.isSubmitting}>
-          Đăng nhập
+          {t('signIn')}
         </Button>
         <p className="text-center text-sm text-slate-600">
-          Chưa có tài khoản? <Link to="/dang-ky">Đăng ký</Link>
+          {t('noAccount')} <Link to="/dang-ky" state={location.state}>{t('signUp')}</Link>
         </p>
       </form>
     </AuthCard>
@@ -66,9 +70,11 @@ export function LoginPage() {
 
 export function AuthCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-      <h1 className="mb-6 text-2xl font-bold">{title}</h1>
-      {children}
+    <div className="auth-card">
+      <div className="auth-photo">
+        <StoryImage src="/images/reviews/cover.webp" eager />
+      </div>
+      <div className="auth-content"><h1>{title}</h1>{children}</div>
     </div>
   );
 }

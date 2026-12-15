@@ -17,6 +17,7 @@ public static class DependencyInjection
         {
             o.ConnectionString = connectionString;
             o.AutoMigrate = configuration.GetValue("Database:AutoMigrate", true);
+            o.CreateIfMissing = configuration.GetValue("Database:CreateIfMissing", true);
         });
 
         services.AddSingleton<DbConnectionFactory>();

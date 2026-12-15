@@ -1,15 +1,17 @@
 import { Result } from 'antd';
 import { LinkButton } from '../components/ui/LinkButton';
+import { useLocale } from '../common/i18n/LocaleProvider';
 
 export function ForbiddenPage() {
+  const { t } = useLocale();
   return (
     <Result
       status="403"
       title="403"
-      subTitle="Bạn không có quyền truy cập trang này."
+      subTitle={t('forbidden')}
       extra={
         <LinkButton to="/" type="primary">
-          Về trang chủ
+          {t('backHome')}
         </LinkButton>
       }
     />
@@ -17,14 +19,15 @@ export function ForbiddenPage() {
 }
 
 export function NotFoundPage() {
+  const { t } = useLocale();
   return (
     <Result
       status="404"
       title="404"
-      subTitle="Trang bạn tìm không tồn tại."
+      subTitle={t('notFound')}
       extra={
         <LinkButton to="/" type="primary">
-          Về trang chủ
+          {t('backHome')}
         </LinkButton>
       }
     />

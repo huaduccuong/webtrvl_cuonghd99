@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { App, Button, Input, Modal, Select, Switch, Table, Tag } from 'antd';
+import { App, Avatar, Button, Input, Modal, Select, Switch, Table, Tag } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { PageIntro } from '../../../components/ui/PageIntro';
+import { QueryState } from '../../../components/ui/QueryState';
 import { getErrorMessage } from '../../../utils/errors';
 import { formatDateTime } from '../../../utils/format';
 import { useAuth } from '../../auth/useAuth';
@@ -16,7 +18,7 @@ export function UserManagePage() {
   const [editing, setEditing] = useState<UserListItem | null>(null);
   const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['admin', 'users', { q, page }],
     queryFn: () => adminUsersApi.list({ q: q || undefined, page, pageSize: 20 }),
   });
@@ -43,10 +45,11 @@ export function UserManagePage() {
   const roleName = (code: string) => roles?.find((r) => r.code === code)?.name ?? code;
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Người dùng</h1>
-
-      <Input.Search
+    <>
+      <PageIntro title="Người dùng" description="Quản lý trạng thái tài khoản và vai trò truy cập." />
+      <section className="admin-panel admin-table-panel" aria-label="Danh sách người dùng">
+      <div className="admin-table-tools"><Input.Search
+        aria-label="Tìm người dùng"
         placeholder="Tìm theo email hoặc tên"
         allowClear
         className="max-w-sm"
@@ -54,16 +57,18 @@ export function UserManagePage() {
           setQ(v.trim());
           setPage(1);
         }}
-      />
-
-      <Table<UserListItem>
+      /></div>
+      {isError ? <QueryState error retry={() => void refetch()} /> : <Table<UserListItem>
         rowKey="id"
         loading={isLoading}
+        scroll={{ x: 820 }}
         dataSource={data?.items}
         pagination={{ current: page, pageSize: 20, total: data?.total, onChange: setPage, showSizeChanger: false }}
         columns={[
-          { title: 'Tên hiển thị', dataIndex: 'displayName' },
-          { title: 'Email', dataIndex: 'email' },
+          { title: 'Người dùng', render: (_, user) => <div className="admin-table-story">
+            <Avatar style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>{user.displayName.charAt(0).toUpperCase()}</Avatar>
+            <span className="admin-table-title"><strong>{user.displayName}</strong><small>{user.email}</small></span>
+          </div> },
           {
             title: 'Vai trò',
             dataIndex: 'roleList',
@@ -81,6 +86,7 @@ export function UserManagePage() {
             width: 100,
             render: (isActive: boolean, u) => (
               <Switch
+                aria-label={`Trạng thái tài khoản ${u.displayName}`}
                 checked={isActive}
                 disabled={u.id === me?.id}
                 loading={setActive.isPending && setActive.variables?.id === u.id}
@@ -104,7 +110,8 @@ export function UserManagePage() {
             ),
           },
         ]}
-      />
+      />}
+      </section>
 
       <Modal
         title={`Phân quyền: ${editing?.displayName ?? ''}`}
@@ -117,6 +124,7 @@ export function UserManagePage() {
         okButtonProps={{ disabled: selectedRoles.length === 0 }}
       >
         <Select
+          aria-label="Vai trò tài khoản"
           mode="multiple"
           className="w-full"
           value={selectedRoles}
@@ -131,6 +139,6 @@ export function UserManagePage() {
           ))}
         </div>
       </Modal>
-    </div>
+    </>
   );
 }

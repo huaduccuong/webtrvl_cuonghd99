@@ -2,9 +2,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert, Button, Input } from 'antd';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { Link, Navigate, useNavigate } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { z } from 'zod';
 import { getErrorMessage } from '../../../utils/errors';
+import { useLocale } from '../../../common/i18n/LocaleProvider';
 import { useAuth } from '../useAuth';
 import { AuthCard, Field } from './LoginPage';
 
@@ -19,8 +20,12 @@ const schema = z
 type FormValues = z.infer<typeof schema>;
 
 export function RegisterPage() {
+  const { t } = useLocale();
   const { user, register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const destination = (location.state as { from?: { pathname: string; search?: string; hash?: string } } | null)?.from;
+  const from = destination ? { pathname: destination.pathname, search: destination.search, hash: destination.hash } : '/';
   const [error, setError] = useState<string | null>(null);
 
   const { control, handleSubmit, formState } = useForm<FormValues>({
@@ -28,36 +33,36 @@ export function RegisterPage() {
     defaultValues: { displayName: '', email: '', password: '', confirm: '' },
   });
 
-  if (user) return <Navigate to="/" replace />;
+  if (user) return <Navigate to={from} replace />;
 
   const onSubmit = handleSubmit(async (values) => {
     setError(null);
     try {
       await register(values.email, values.password, values.displayName);
-      navigate('/', { replace: true });
+      navigate(from, { replace: true });
     } catch (err) {
       setError(getErrorMessage(err));
     }
   });
 
   return (
-    <AuthCard title="Tạo tài khoản">
+    <AuthCard title={t('createAccount')}>
       <form onSubmit={onSubmit} className="space-y-4">
         {error && <Alert type="error" showIcon title={error} />}
-        <Field label="Tên hiển thị" error={formState.errors.displayName?.message}>
+        <Field label={t('displayName')} error={formState.errors.displayName?.message}>
           <Controller name="displayName" control={control} render={({ field }) => <Input {...field} size="large" />} />
         </Field>
         <Field label="Email" error={formState.errors.email?.message}>
           <Controller name="email" control={control} render={({ field }) => <Input {...field} size="large" autoComplete="email" />} />
         </Field>
-        <Field label="Mật khẩu" error={formState.errors.password?.message}>
+        <Field label={t('password')} error={formState.errors.password?.message}>
           <Controller
             name="password"
             control={control}
             render={({ field }) => <Input.Password {...field} size="large" autoComplete="new-password" />}
           />
         </Field>
-        <Field label="Nhập lại mật khẩu" error={formState.errors.confirm?.message}>
+        <Field label={t('confirmPassword')} error={formState.errors.confirm?.message}>
           <Controller
             name="confirm"
             control={control}
@@ -65,10 +70,10 @@ export function RegisterPage() {
           />
         </Field>
         <Button type="primary" htmlType="submit" size="large" block loading={formState.isSubmitting}>
-          Đăng ký
+          {t('signUp')}
         </Button>
         <p className="text-center text-sm text-slate-600">
-          Đã có tài khoản? <Link to="/dang-nhap">Đăng nhập</Link>
+          {t('haveAccount')} <Link to="/dang-nhap" state={location.state}>{t('signIn')}</Link>
         </p>
       </form>
     </AuthCard>
