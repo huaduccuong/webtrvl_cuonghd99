@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<RefreshTokenRepository>();
         services.AddScoped<LocationRepository>();
         services.AddScoped<ArticleRepository>();
+        services.AddScoped<HomeLayoutRepository>();
         services.AddScoped<PlaceRepository>();
         services.AddScoped<RatingRepository>();
         services.AddScoped<CommentRepository>();

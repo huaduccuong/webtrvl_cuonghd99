@@ -108,7 +108,7 @@ public sealed class ArticleTranslationService(
             var type = ReadField(block, "type");
             var field = type switch
             {
-                "paragraph" or "heading" or "tip" => "text",
+                "paragraph" or "heading" or "tip" or "introduction" or "pros" or "cons" or "verdict" or "affiliate" => "text",
                 "image" => "url",
                 "video" => "youtubeId",
                 _ => throw AppException.BadRequest("Bản dịch có loại khối không hợp lệ.")

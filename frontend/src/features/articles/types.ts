@@ -3,12 +3,27 @@ import type { Locale } from '../../common/i18n/locales';
 // Khớp các class Models.cs bên backend (JSON dạng camelCase).
 
 /** Một khối nội dung trong bài viết. Thêm loại khối mới: thêm vào đây và vào ArticleBody. */
+export const reviewSectionLabels = {
+  introduction: 'Giới thiệu',
+  pros: 'Ưu điểm',
+  cons: 'Nhược điểm',
+  verdict: 'Kết luận',
+};
+
+export type ReviewSection = keyof typeof reviewSectionLabels;
+
+export function isReviewSection(type: string): type is ReviewSection {
+  return Object.hasOwn(reviewSectionLabels, type);
+}
+
 export type ContentBlock =
   | { type: 'paragraph'; text: string }
   | { type: 'heading'; text: string }
   | { type: 'tip'; text: string }
+  | { type: ReviewSection; text: string }
   | { type: 'image'; url: string; caption?: string }
-  | { type: 'video'; youtubeId: string; caption?: string };
+  | { type: 'video'; youtubeId: string; caption?: string }
+  | { type: 'affiliate'; url: string; text: string };
 
 export type BlockType = ContentBlock['type'];
 

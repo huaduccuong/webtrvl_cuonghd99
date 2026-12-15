@@ -20,10 +20,13 @@ BEGIN
     SELECT
         a.Id, a.Slug, COALESCE(tr.PublishedTitle, a.Title) AS Title,
         CASE WHEN tr.Language IS NULL THEN a.Summary ELSE tr.PublishedSummary END AS Summary,
-        COALESCE(tr.PublishedContentJson, a.ContentJson) AS ContentJson,
+        COALESCE(tr.PublishedContentJson,
+            CASE WHEN a.ReviewJson IS NULL THEN a.ContentJson ELSE COALESCE(b.ContentJson, N'[]') END) AS ContentJson,
         COALESCE(tr.Language, 'vi') AS ContentLanguage,
         CONVERT(BIT, CASE WHEN tr.PublishedSourceVersion < a.Version THEN 1 ELSE 0 END) AS IsTranslationOutdated,
-        a.CoverImageUrl, a.Status, a.Version, a.ReviewJson,
+        a.CoverImageUrl, a.Status, a.Version,
+        CASE WHEN b.ArticleId IS NULL THEN a.ReviewJson
+            ELSE JSON_MODIFY(a.ReviewJson, '$.sources', JSON_QUERY(b.SourcesJson)) END AS ReviewJson,
         a.PublishedAt, a.LastUpdatedAt, a.LastReviewedAt,
         a.RatingAvg, a.RatingCount, a.CommentCount, a.ViewCount,
         a.GeoPoint.Lat AS Latitude, a.GeoPoint.Long AS Longitude,
@@ -31,6 +34,7 @@ BEGIN
         c.Name AS CategoryName, c.Slug AS CategorySlug,
         u.DisplayName AS AuthorName
     FROM dbo.Articles_vch a
+    LEFT JOIN dbo.ReviewArticleContent b ON b.ArticleId = a.Id
     LEFT JOIN dbo.Locations_vch l ON l.Id = a.LocationId
     JOIN dbo.Users_vch u     ON u.Id = a.AuthorId
     LEFT JOIN dbo.Categories_vch c ON c.Id = a.CategoryId

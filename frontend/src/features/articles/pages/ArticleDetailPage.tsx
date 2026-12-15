@@ -22,6 +22,7 @@ import { ArticleCard } from '../components/ArticleCard';
 import { ReviewOffers, ReviewSources } from '../components/ReviewDetails';
 import { StoryImage } from '../components/StoryImage';
 import { StoryMeta } from '../components/StoryMeta';
+import { isReviewSection, reviewSectionLabels } from '../types';
 
 export function ArticleDetailPage() {
   const { slug = '' } = useParams();
@@ -53,7 +54,11 @@ export function ArticleDetailPage() {
   }
 
   const relatedItems = (related.data?.items ?? []).filter((item) => item.id !== article.id).slice(0, 3);
-  const outline = article.content.flatMap((block, index) => block.type === 'heading' ? [{ label: block.text, id: `muc-${index + 1}` }] : []);
+  const outline = article.content.flatMap((block, index) => {
+    const label = block.type === 'heading' ? block.text
+      : isReviewSection(block.type) ? reviewSectionLabels[block.type] : null;
+    return label ? [{ label, id: `muc-${index + 1}` }] : [];
+  });
   const categoryLink = article.categorySlug ? `/chuyen-muc/${article.categorySlug}`
     : article.review ? '/review' : `/tin-tuc?location=${article.locationSlug ?? ''}`;
   const contentLanguage = article.contentLanguage ?? originalLocale;

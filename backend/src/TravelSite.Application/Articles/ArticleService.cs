@@ -85,10 +85,35 @@ public sealed class ArticleService(ArticleRepository articles, ICurrentUser curr
         return articles.SetPlacesAsync(articleId, json);
     }
 
+    private static string? BlockString(JsonElement block, string name) =>
+        block.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() : null;
+
     private async Task<ArticleSaveResult> SaveAsync(long? id, ArticleSaveCommand cmd)
     {
         if (cmd.Content.ValueKind != JsonValueKind.Array)
             throw AppException.BadRequest("Nội dung bài viết phải là một mảng các khối");
+
+        var reviewSections = new HashSet<string>();
+        foreach (var block in cmd.Content.EnumerateArray())
+        {
+            if (block.ValueKind != JsonValueKind.Object)
+                throw AppException.BadRequest("Mỗi khối nội dung phải là một đối tượng JSON");
+
+            var type = BlockString(block, "type");
+            if (type is "introduction" or "pros" or "cons" or "verdict")
+            {
+                if (!reviewSections.Add(type) || string.IsNullOrWhiteSpace(BlockString(block, "text")))
+                    throw AppException.BadRequest("Mỗi mục đánh giá cần có nội dung và chỉ được gửi một lần");
+            }
+            if (type != "affiliate") continue;
+            var text = BlockString(block, "text");
+            var link = BlockString(block, "url");
+            if (string.IsNullOrWhiteSpace(text) || text.Length > 160 || link is null || link.Length > 2000
+                || !Uri.TryCreate(link, UriKind.Absolute, out var uri)
+                || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+                throw AppException.BadRequest("Link affiliate cần nhãn tối đa 160 ký tự và địa chỉ HTTP hoặc HTTPS hợp lệ");
+        }
 
         var slug = TextHelper.Slugify(string.IsNullOrWhiteSpace(cmd.Slug) ? cmd.Title : cmd.Slug);
         if (slug.Length == 0)

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowDownOutlined, ArrowLeftOutlined, ArrowUpOutlined, DeleteOutlined, EyeOutlined, PlusOutlined, SaveOutlined, SendOutlined } from '@ant-design/icons';
 import { App, Button, Card, Checkbox, Dropdown, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Tag } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Can } from '../../../components/guards/Can';
 import { PageIntro } from '../../../components/ui/PageIntro';
 import { PageSpinner } from '../../../components/ui/PageSpinner';
@@ -13,12 +13,13 @@ import { useLocations } from '../../articles/api';
 import { ArticleBody } from '../../articles/components/ArticleBody';
 import { ReviewOffers, ReviewSources } from '../../articles/components/ReviewDetails';
 import { StoryImage } from '../../articles/components/StoryImage';
-import type { BlockType, ContentBlock, ProductReview } from '../../articles/types';
+import { isReviewSection, reviewSectionLabels, type BlockType, type ContentBlock, type ProductReview, type ReviewSection } from '../../articles/types';
 import { P } from '../../auth/permissions';
 import { adminArticlesApi, adminCategoriesApi, type ArticleEditItem, type ArticleSavePayload } from '../api';
 import { StatusPill } from '../StatusPill';
 import { ArticleTranslationPanel } from './ArticleTranslationPanel';
 import { ReviewFields } from './ReviewFields';
+import { ReviewImportDialog, type ImportedReview } from './ReviewImportDialog';
 
 const BLOCK_TYPES: { value: BlockType; label: string }[] = [
   { value: 'paragraph', label: 'Đoạn văn' },
@@ -26,7 +27,9 @@ const BLOCK_TYPES: { value: BlockType; label: string }[] = [
   { value: 'tip', label: 'Hộp mẹo' },
   { value: 'image', label: 'Ảnh' },
   { value: 'video', label: 'Video YouTube' },
+  { value: 'affiliate', label: 'Link affiliate trong bài' },
 ];
+const REVIEW_SECTIONS = Object.keys(reviewSectionLabels) as ReviewSection[];
 
 const emptyBlock = (type: BlockType): ContentBlock => {
   switch (type) {
@@ -34,6 +37,8 @@ const emptyBlock = (type: BlockType): ContentBlock => {
       return { type, url: '', caption: '' };
     case 'video':
       return { type, youtubeId: '', caption: '' };
+    case 'affiliate':
+      return { type, url: '', text: '' };
     default:
       return { type, text: '' };
   }
@@ -63,6 +68,7 @@ export function ArticleEditorPage() {
 
 function ArticleEditor({ articleId }: { articleId?: number }) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValues>();
@@ -71,6 +77,7 @@ function ArticleEditor({ articleId }: { articleId?: number }) {
   const [status, setStatus] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [preview, setPreview] = useState<FormValues | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const cover = Form.useWatch('coverImageUrl', form);
 
   const categories = useQuery({ queryKey: ['admin', 'categories'], queryFn: adminCategoriesApi.list });
@@ -83,6 +90,13 @@ function ArticleEditor({ articleId }: { articleId?: number }) {
   });
   const isReview = !articleId || !!article?.review;
   const { data: locations } = useLocations(!!article && !isReview);
+  const requestedCategory = Number(searchParams.get('categoryId'));
+
+  useEffect(() => {
+    if (articleId || form.getFieldValue('categoryId')) return;
+    if (categories.data?.some((category) => category.id === requestedCategory && category.isActive && category.isReviewCategory))
+      form.setFieldValue('categoryId', requestedCategory);
+  }, [articleId, categories.data, form, requestedCategory]);
 
   // Đổ dữ liệu bài vào form khi tải xong
   useEffect(() => {
@@ -162,7 +176,8 @@ function ArticleEditor({ articleId }: { articleId?: number }) {
 
   const onFinish = (values: FormValues) => {
     const content = blocks.filter((b) =>
-      b.type === 'image' ? b.url.trim() : b.type === 'video' ? b.youtubeId.trim() : b.text.trim(),
+      b.type === 'image' ? b.url.trim() : b.type === 'video' ? b.youtubeId.trim()
+        : b.type === 'affiliate' ? b.url.trim() || b.text.trim() : b.text.trim(),
     );
     save.mutate({
       ...values,
@@ -173,14 +188,31 @@ function ArticleEditor({ articleId }: { articleId?: number }) {
     });
   };
 
+  const importReview = ({ content, ...fields }: ImportedReview) => {
+    form.setFieldsValue({
+      title: fields.title, summary: fields.summary ?? '', coverImageUrl: fields.coverImageUrl ?? '',
+      review: fields.review,
+    });
+    setBlocks(content);
+    setDirty(true);
+    setImportOpen(false);
+  };
+
   const updateBlock = (index: number, next: ContentBlock) => {
     setDirty(true);
     setBlocks((bs) => bs.map((b, i) => (i === index ? next : b)));
   };
+  const movableTogether = (first: ContentBlock, second: ContentBlock) => {
+    if (!isReview) return true;
+    const group = (type: BlockType) => ['image', 'video', 'affiliate'].includes(type) ? type : 'extra';
+    return !isReviewSection(first.type) && !isReviewSection(second.type) && group(first.type) === group(second.type);
+  };
+
   const moveBlock = (index: number, delta: number) => {
     setDirty(true);
     setBlocks((bs) => {
-      const target = index + delta;
+      let target = index + delta;
+      while (target >= 0 && target < bs.length && !movableTogether(bs[index], bs[target])) target += delta;
       if (target < 0 || target >= bs.length) return bs;
       const copy = [...bs];
       [copy[index], copy[target]] = [copy[target], copy[index]];
@@ -200,6 +232,7 @@ function ArticleEditor({ articleId }: { articleId?: number }) {
       <Link className="editor-back" to="/admin/bai-viet"><ArrowLeftOutlined /> Danh sách bài viết</Link>
       <PageIntro title={articleId ? 'Biên tập bài viết' : 'Viết bài review'}
         actions={<>
+          {!articleId && <Button onClick={() => setImportOpen(true)} disabled={busy}>Nhập JSON</Button>}
           <Button icon={<EyeOutlined />} onClick={() => setPreview(form.getFieldsValue())}>Xem trước</Button>
           <Button type="primary" icon={<SaveOutlined />} onClick={() => form.submit()} loading={save.isPending} disabled={changeStatus.isPending}>Lưu bài viết</Button>
         </>} />
@@ -221,8 +254,25 @@ function ArticleEditor({ articleId }: { articleId?: number }) {
           </Form.Item>
         </Card>
 
+        {isReview && <Card title="Nội dung đánh giá">
+          {REVIEW_SECTIONS.map((type) => {
+            const section = blocks.find((block) => block.type === type);
+            return (
+              <Form.Item key={type} label={reviewSectionLabels[type]} htmlFor={`review-section-${type}`}>
+                <Input.TextArea id={`review-section-${type}`} autoSize={{ minRows: 2, maxRows: 8 }}
+                  value={section && 'text' in section ? section.text : ''}
+                  onChange={(event) => {
+                    const text = event.target.value;
+                    setDirty(true);
+                    setBlocks((current) => [...current.filter((block) => block.type !== type), { type, text }]);
+                  }} />
+              </Form.Item>
+            );
+          })}
+        </Card>}
+
         <Card
-          title="Nội dung"
+          title={isReview ? 'Ảnh, video, link mua và mục bổ sung' : 'Nội dung'}
           extra={
             <Dropdown
               menu={{
@@ -235,13 +285,13 @@ function ArticleEditor({ articleId }: { articleId?: number }) {
           }
         >
           <div className="space-y-3">
-            {blocks.map((block, i) => (
+            {blocks.map((block, i) => !isReviewSection(block.type) && (
               <div key={i} className="editor-block">
                 <div className="mb-2 flex items-center justify-between">
                   <Tag>{BLOCK_TYPES.find((t) => t.value === block.type)?.label}</Tag>
                   <Space size={4}>
-                    <Button size="small" icon={<ArrowUpOutlined />} aria-label="Đưa khối lên" disabled={i === 0 || busy} onClick={() => moveBlock(i, -1)} />
-                    <Button size="small" icon={<ArrowDownOutlined />} aria-label="Đưa khối xuống" disabled={i === blocks.length - 1 || busy} onClick={() => moveBlock(i, 1)} />
+                    <Button size="small" icon={<ArrowUpOutlined />} aria-label="Đưa khối lên" disabled={busy || !blocks.slice(0, i).some((candidate) => movableTogether(block, candidate))} onClick={() => moveBlock(i, -1)} />
+                    <Button size="small" icon={<ArrowDownOutlined />} aria-label="Đưa khối xuống" disabled={busy || !blocks.slice(i + 1).some((candidate) => movableTogether(block, candidate))} onClick={() => moveBlock(i, 1)} />
                     <Button size="small" danger icon={<DeleteOutlined />} aria-label="Xóa khối" onClick={() => { setDirty(true); setBlocks((bs) => bs.filter((_, j) => j !== i)); }} />
                   </Space>
                 </div>
@@ -312,19 +362,33 @@ function ArticleEditor({ articleId }: { articleId?: number }) {
           <h2>{preview.title?.trim() || 'Bài viết chưa có tiêu đề'}</h2>
           {preview.summary && <p className="reading-summary">{preview.summary}</p>}
           {preview.coverImageUrl && <StoryImage src={preview.coverImageUrl} className="editor-cover" />}
-          <ArticleBody blocks={blocks} />
+          <ArticleBody blocks={isReview ? [
+            ...REVIEW_SECTIONS.flatMap((type) => blocks.filter((block) => block.type === type && block.text.trim())),
+            ...blocks.filter((block) => !isReviewSection(block.type) && !['image', 'video', 'affiliate'].includes(block.type)),
+            ...['image', 'video', 'affiliate'].flatMap((type) => blocks.filter((block) => block.type === type)),
+          ] : blocks} />
           {preview.review && <>
             <ReviewOffers offers={preview.review.offers ?? []} />
             <ReviewSources sources={preview.review.sources ?? []} />
           </>}
         </article>}
       </Modal>
+      {importOpen && <ReviewImportDialog close={() => setImportOpen(false)} apply={importReview} />}
     </div>
   );
 }
 
 function BlockEditor({ block, onChange }: { block: ContentBlock; onChange: (b: ContentBlock) => void }) {
   switch (block.type) {
+    case 'affiliate':
+      return (
+        <Space orientation="vertical" className="w-full">
+          <Input aria-label="Nhãn nút mua" placeholder="Ví dụ: Xem giá trên Shopee" maxLength={160}
+            value={block.text} onChange={(e) => onChange({ ...block, text: e.target.value })} />
+          <Input aria-label="Địa chỉ link affiliate" placeholder="https://…" maxLength={2000}
+            value={block.url} onChange={(e) => onChange({ ...block, url: e.target.value })} />
+        </Space>
+      );
     case 'image':
       return (
         <Space orientation="vertical" className="w-full">

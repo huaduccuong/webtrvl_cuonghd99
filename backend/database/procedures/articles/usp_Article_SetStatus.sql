@@ -14,8 +14,8 @@ BEGIN
         THROW 50400, N'Trạng thái không hợp lệ', 1;
 
     BEGIN TRAN;
-    DECLARE @CurrentStatus TINYINT, @CurrentVersion BIGINT, @ReviewJson NVARCHAR(MAX), @ContentJson NVARCHAR(MAX);
-    SELECT @CurrentStatus = Status, @CurrentVersion = EditVersion, @ReviewJson = ReviewJson, @ContentJson = ContentJson
+    DECLARE @CurrentStatus TINYINT, @CurrentVersion BIGINT, @ReviewJson NVARCHAR(MAX);
+    SELECT @CurrentStatus = Status, @CurrentVersion = EditVersion, @ReviewJson = ReviewJson
     FROM dbo.Articles_vch WITH (UPDLOCK) WHERE Id = @Id;
 
     IF @CurrentStatus IS NULL
@@ -25,8 +25,10 @@ BEGIN
         THROW 50409, N'Bài đã có người khác sửa. Hãy tải lại trang trước khi đổi trạng thái.', 1;
 
     IF @Status = 1 AND @ReviewJson IS NOT NULL
-        AND (NOT EXISTS (SELECT 1 FROM OPENJSON(@ReviewJson, '$.sources'))
-            OR NOT EXISTS (SELECT 1 FROM OPENJSON(@ContentJson)))
+        AND NOT EXISTS (
+            SELECT 1 FROM dbo.ReviewArticleContent
+            WHERE ArticleId = @Id AND ContentJson <> N'[]' AND SourcesJson <> N'[]'
+        )
         THROW 50400, N'Bài review công khai cần có nội dung và ít nhất một nguồn tham khảo', 1;
 
     IF @Status <> @CurrentStatus

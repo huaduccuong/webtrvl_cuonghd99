@@ -60,9 +60,11 @@ BEGIN
     ELSE
     BEGIN
         DECLARE @ExistingReview NVARCHAR(MAX), @CurrentStatus TINYINT, @CurrentVersion BIGINT;
-        SELECT @ExistingReview = ReviewJson, @CurrentStatus = Status, @CurrentVersion = EditVersion
-        FROM dbo.Articles_vch WITH (UPDLOCK)
-        WHERE Id = @Id;
+        SELECT @ExistingReview = CASE WHEN a.ReviewJson IS NULL THEN NULL
+                   ELSE JSON_MODIFY(a.ReviewJson, '$.sources', JSON_QUERY(a.SourcesJson)) END,
+               @CurrentStatus = a.Status, @CurrentVersion = a.EditVersion
+        FROM dbo.Articles_vch a WITH (UPDLOCK)
+        WHERE a.Id = @Id;
 
         IF @CurrentStatus IS NULL
             THROW 50404, N'Bài viết không tồn tại', 1;
@@ -93,6 +95,19 @@ BEGIN
             @Version      = Version = Version + 1,
             EditVersion   = EditVersion + 1
         WHERE Id = @Id;
+    END
+
+    IF @ReviewJson IS NOT NULL
+    BEGIN
+        DECLARE @SourcesJson NVARCHAR(MAX) = COALESCE(JSON_QUERY(@ReviewJson, '$.sources'), N'[]');
+        UPDATE a SET Introduction = source.Introduction, Pros = source.Pros,
+            Cons = source.Cons, Verdict = source.Verdict,
+            GalleryImagesJson = source.GalleryImagesJson, VideosJson = source.VideosJson,
+            AffiliateLinksJson = source.AffiliateLinksJson, SourcesJson = @SourcesJson,
+            ExtraSectionsJson = source.ExtraSectionsJson
+        FROM dbo.Articles_vch a
+        CROSS APPLY dbo.ufn_ReviewArticleFields(@ContentJson) source
+        WHERE a.Id = @Id;
     END
 
     INSERT dbo.ArticleRevisions_vch (ArticleId, Version, Title, ContentJson, EditorId, ChangeNote, IsPublicNote, ReviewJson)

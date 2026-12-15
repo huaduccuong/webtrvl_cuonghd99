@@ -1,5 +1,5 @@
 import { EditOutlined, PlusOutlined } from '@ant-design/icons';
-import { App, Button, Form, Input, InputNumber, Modal, Switch, Table, Tag } from 'antd';
+import { App, Button, Form, Input, InputNumber, Modal, Space, Switch, Table, Tag } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -43,8 +43,11 @@ export function CategoryManagePage() {
 
   return (
     <>
-      <PageIntro title="Chuyên mục" description="Sắp xếp các mục điều hướng trên trang đọc."
-        actions={canEdit && <Button type="primary" icon={<PlusOutlined />} onClick={() => edit('new')}>Tạo chuyên mục</Button>} />
+      <PageIntro title="Chuyên mục" description="Quản lý danh mục sản phẩm, thứ tự điều hướng và các bài review trong từng danh mục."
+        actions={canEdit && <Space wrap>
+          <Link to="/admin/bo-cuc">Bố cục trang chủ</Link>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => edit('new')}>Tạo chuyên mục</Button>
+        </Space>} />
       <section className="admin-panel admin-table-panel" aria-label="Danh sách chuyên mục">
         {categories.isError ? <QueryState error retry={() => void categories.refetch()} /> : (
           <Table<Category> rowKey="id" loading={categories.isPending} dataSource={categories.data}
@@ -56,6 +59,13 @@ export function CategoryManagePage() {
               { title: 'Thứ tự', dataIndex: 'sortOrder', width: 85 },
               { title: 'Loại', dataIndex: 'isReviewCategory', width: 105, render: (review: boolean) => review ? 'Sản phẩm' : 'Du lịch' },
               { title: 'Điều hướng', dataIndex: 'isActive', width: 104, render: (active: boolean) => <Tag color={active ? 'green' : 'default'}>{active ? 'Hiện' : 'Ẩn'}</Tag> },
+              { title: 'Bài viết', render: (_, category) => (
+                <Space wrap>
+                  <Link to={`/admin/bai-viet?chuyen-muc=${encodeURIComponent(category.slug)}`}>Xem danh sách</Link>
+                  {category.isActive && category.isReviewCategory &&
+                    <Link to={`/admin/bai-viet/moi?categoryId=${category.id}`}>Tạo review</Link>}
+                </Space>
+              ) },
               ...(canEdit ? [{
                 title: 'Thao tác', width: 95, render: (_: unknown, category: Category) => <Button size="small" icon={<EditOutlined />} onClick={() => edit(category)}>Sửa</Button>,
               }] : []),

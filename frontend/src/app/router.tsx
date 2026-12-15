@@ -59,6 +59,10 @@ export const router = createBrowserRouter([
                 ],
               },
               {
+                element: <RequirePermission perm={P.ArticlePublish} />,
+                children: [{ path: 'bo-cuc', lazy: async () => ({ Component: (await import('../features/admin/HomeLayoutPage')).HomeLayoutPage }) }],
+              },
+              {
                 element: <RequirePermission perm={P.CommentModerate} />,
                 children: [{ path: 'binh-luan', lazy: async () => ({ Component: (await import('../features/admin/CommentModerationPage')).CommentModerationPage }) }],
               },

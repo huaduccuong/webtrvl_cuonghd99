@@ -11,6 +11,33 @@ Dấu Chân có trang đọc review sản phẩm và khu quản trị bài viế
 
 ## Tính năng biên tập kế thừa
 
+### Quản lý trang chủ và tạo bài
+
+- **Quản trị → Chuyên mục** để tạo, sắp xếp và bật tắt danh mục. Mỗi danh mục có đường dẫn mở danh sách bài, và danh mục sản phẩm đang hiển thị có nút tạo review.
+- **Quản trị → Bố cục trang chủ** để thêm, ẩn và đổi thứ tự ảnh bìa, danh mục, review nổi bật, review mới hoặc bài theo danh mục. Mỗi nhóm bài có giới hạn số bài. Dùng **Xem trước** để kiểm tra, rồi **Lưu và áp dụng** để cập nhật trang chủ. Cấu hình nằm ở `dbo.HomeLayouts_vch`. Vai trò có quyền `article.publish` mới được sửa bố cục.
+- **Quản trị → Bài viết → Viết bài review → Nhập JSON** để đưa dữ liệu AI vào trình soạn. Có JSON mẫu ngay trong hộp thoại. Sau khi nhập, chọn danh mục và kiểm tra nội dung trước khi lưu nháp hoặc dùng thao tác xuất bản.
+
+Script `backend/database/seed/0006_demo_product_reviews.sql` thêm sáu bài minh họa có slug bắt đầu bằng `demo-` khi database đã có tài khoản quản trị đang hoạt động. Các bài sử dụng tình huống giả định và ảnh Unsplash có ghi nguồn trong bài. Chạy lại seed giữ nguyên bài đã có, kể cả bài demo đã được sửa hoặc chuyển sang lưu trữ.
+
+### Cấu trúc review và nhập nội dung từ công cụ AI
+
+Mỗi review nằm trong một dòng của `dbo.Articles_vch`. `Id` là mã bài, còn `CategoryId` liên kết danh mục sản phẩm. Tên sản phẩm và ưu đãi theo thời hạn tiếp tục dùng `ReviewJson`.
+
+| Cột SQL | Dữ liệu | Loại khối qua API |
+| --- | --- | --- |
+| `Introduction`, `Pros`, `Cons`, `Verdict` | Văn bản, để NULL để ẩn mục | `introduction`, `pros`, `cons`, `verdict`, mỗi mục có `text` |
+| `GalleryImagesJson` | Mảng có `url`, `caption` tùy chọn | `image` |
+| `VideosJson` | Mảng có `youtubeId`, `caption` tùy chọn | `video` |
+| `AffiliateLinksJson` | Mảng có `url` HTTP(S) và `text` là nhãn nút mua | `affiliate` |
+| `SourcesJson` | Mảng có `title`, `url`, `note` tùy chọn | Gửi trong `review.sources` |
+| `ExtraSectionsJson` | Mảng khối có `type` như `heading`, `paragraph`, `tip` và `text` | Các khối bổ sung trong `content` |
+
+Trang đọc hiển thị các mục đánh giá chính, rồi đến mục bổ sung, ảnh, video và link mua. Thứ tự trong mỗi danh sách được giữ nguyên. Nút affiliate có thông báo hoa hồng. Voucher vẫn nhập trong mục **Voucher và link affiliate**.
+
+Để công cụ AI tạo bài mới, gọi `POST /api/v1/admin/articles` với tài khoản có quyền `article.manage`. Truyền `categoryId`, `title`, `review` và mảng `content` theo bảng trên. API tạo nháp, trả về ID và phiên bản chỉnh sửa. Khi sửa, lấy phiên bản hiện tại bằng `GET /api/v1/admin/articles/{id}` rồi gửi `PUT` với `rowVer`. Dùng luồng xuất bản riêng sau khi kiểm tra nội dung và nguồn.
+
+Nếu công cụ đã có quyền ghi SQL, có thể cập nhật từng cột theo `Id`. Ví dụ, sửa `Pros` và `AffiliateLinksJson` mà không ảnh hưởng các mục khác. Dùng tham số SQL và ghi cả các thay đổi liên quan trong một lệnh. Trang tiếng Việt lấy dữ liệu mới ở lần tải tiếp theo. Sửa SQL trực tiếp bỏ qua kiểm tra nội dung và lịch sử phiên bản của API. Bản dịch đã xuất bản giữ nội dung riêng.
+
 ## Phân tích hiện trạng và kế hoạch chức năng
 
 | Mảng | Có trong phiên bản này | Giai đoạn tiếp theo |
@@ -153,7 +180,7 @@ Dự án có 23 bảng nghiệp vụ và bảng theo dõi migration `dbo.SchemaV
 | Muốn | Làm |
 | --- | --- |
 | Thêm hoặc sửa stored procedure | Tạo hoặc sửa file trong `backend/database/procedures/<module>/`. API chạy lại `CREATE OR ALTER` mỗi lần khởi động |
-| Thêm bảng, cột, chỉ mục | Tạo file migration **mới** `backend/database/migrations/0006_ten_thay_doi.sql`. Không sửa file đã chạy: mỗi migration chỉ chạy một lần, lịch sử nằm trong `dbo.SchemaVersions_vch` |
+| Thêm bảng, cột, chỉ mục | Tạo file migration **mới** `backend/database/migrations/0009_ten_thay_doi.sql`. Không sửa file đã chạy: mỗi migration chỉ chạy một lần, lịch sử nằm trong `dbo.SchemaVersions_vch` |
 | Thêm dữ liệu khởi tạo | Thêm file vào `backend/database/seed/`, viết sao cho chạy lại nhiều lần không bị trùng (dùng `MERGE` hoặc `IF NOT EXISTS`) |
 | Cập nhật file `create_database.sql` | `cd backend/database && python build_create_script.py` |
 
