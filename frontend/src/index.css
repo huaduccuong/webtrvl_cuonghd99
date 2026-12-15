@@ -304,8 +304,22 @@ button:disabled { cursor: not-allowed; opacity: .62; }
 .admin-table-story { display: flex; align-items: center; gap: 8px; }
 .admin-table-story .story-image { flex: 0 0 50px; aspect-ratio: 1.37; border-radius: 5px; font-size: 14px; }
 .admin-table-title { display: grid; gap: 3px; line-height: 1.27; }
+.admin-table-title { min-width: 0; overflow-wrap: anywhere; }
 .admin-table-title small { color: var(--muted); }
 .admin-table-title .anticon { color: #9d692d; font-size: 11px; }
+.admin-mobile-list > li { display: grid; gap: 10px; padding: 14px; }
+.admin-mobile-list > li + li { border-top: 1px solid var(--rule); }
+.admin-mobile-list .ant-avatar { flex-shrink: 0; }
+.admin-mobile-meta, .admin-mobile-actions, .admin-mobile-switch { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.admin-mobile-meta, .admin-mobile-switch { font-size: 13px; color: var(--muted); }
+.admin-mobile-meta .ant-tag { margin-inline-end: 0; }
+.admin-mobile-actions > :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+}
+.admin-mobile-actions > a:not(.outline-action) { color: var(--accent); font-weight: 650; padding-inline: 8px; }
+.admin-mobile-pagination { justify-content: center; margin-block: 10px 14px; }
 .moderation-list > li { display: flex; justify-content: start; gap: 10px; align-items: start; padding: 13px 15px; }
 .moderation-list > li + li { border-top: 1px solid var(--rule); }
 .moderation-list .ant-avatar { flex-shrink: 0; }
@@ -345,6 +359,7 @@ button:disabled { cursor: not-allowed; opacity: .62; }
   .admin-content, .admin-topbar { padding-inline: 17px; }
   .admin-sidebar { padding-inline: 10px; }
   .admin-sidebar .brand-wordmark { font-size: 30px; }
+  .editor-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 740px) {
   .admin-shell { grid-template-columns: minmax(0, 1fr); }
@@ -352,12 +367,52 @@ button:disabled { cursor: not-allowed; opacity: .62; }
   .admin-menu-toggle { display: inline-grid; }
   .admin-content { padding: 20px 13px 30px; }
   .admin-topbar { height: 54px; padding-inline: 8px 13px; }
-  .admin-dashboard-grid, .editor-grid { grid-template-columns: 1fr; }
+  .admin-dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+  .admin-filter-row button { min-height: 40px; }
+  .admin-table-tools > .ant-input-search { width: 100%; }
+  .admin-table-tools > .ant-select { flex: 1 1 135px; min-width: 0; }
+  .admin-content .ant-card { min-width: 0; }
+  .admin-content :is(.page-intro-actions, .ant-card-extra) > .ant-btn,
+  .editor-block .ant-btn { min-height: 40px; }
+  .layout-section-card .ant-card-head-wrapper, .editor-grid .ant-card-head-wrapper { flex-wrap: wrap; gap: 8px 12px; padding-block: 8px; }
+  .layout-section-card .ant-card-head-title, .editor-grid .ant-card-head-title { white-space: normal; min-width: 0; }
+  .layout-section-card .ant-card-extra, .editor-grid .ant-card-extra { margin-inline-start: auto; }
+  .editor-grid .ant-picker { max-width: 100%; }
+  .editor-block > :first-child { flex-wrap: wrap; gap: 6px; }
 }
 @media (max-width: 520px) {
-  .auth-card { grid-template-columns: 1fr; }
-  .auth-photo { min-height: 155px; padding: 12px 18px; }
+  .auth-card { grid-template-columns: minmax(0, 1fr); }
+  .auth-photo { min-height: clamp(110px, 34vw, 155px); padding: 12px 18px; }
+  .auth-content { padding: 20px; }
+  .auth-content h1 { margin-bottom: 17px; }
   .admin-account > span:last-child { display: none; }
+  .admin-breadcrumb { overflow-wrap: anywhere; }
+  .admin-content .page-intro { align-items: flex-start; gap: 12px; margin-bottom: 17px; }
+  .admin-content .page-intro-actions { width: 100%; }
+  .admin-content .page-intro-actions > .primary-action { width: 100%; }
+  .admin-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .editor-grid .ant-card-body, .layout-section-card .ant-card-body { padding: 12px; }
+  .editor-grid .ant-card-head, .layout-section-card .ant-card-head { padding-inline: 12px; }
+  .editor-page { padding-bottom: calc(128px + env(safe-area-inset-bottom, 0px)); }
+  .editor-page .page-intro-actions {
+    position: fixed;
+    z-index: 4;
+    inset: auto 0 0;
+    width: auto;
+    display: flex;
+    justify-content: center;
+    padding: 9px 12px calc(9px + env(safe-area-inset-bottom, 0px));
+    background: var(--surface);
+    border-top: 1px solid var(--rule);
+  }
+  .editor-page .page-intro-actions > .ant-btn { flex: 1 0 auto; max-width: 240px; }
+  .ant-modal-wrap .ant-modal { top: 12px; max-width: calc(100% - 24px); padding-bottom: 12px; }
+  .ant-modal-wrap .ant-modal-container { padding: 16px; }
+  .ant-modal-wrap .ant-modal-footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+  .ant-modal-wrap .ant-modal-footer .ant-btn { min-height: 42px; margin-inline-start: 0; }
+  :is(.site-main, .admin-content, .ant-modal) :is(input.ant-input, textarea.ant-input, input.ant-input-number-input, .ant-picker input) {
+    font-size: 16px;
+  }
 }
 
 @media (max-width: 1020px) {
@@ -426,6 +481,16 @@ button:disabled { cursor: not-allowed; opacity: .62; }
   .reading-cover { aspect-ratio: 1.48; }
   .reading-actions { font-size: 12px; }
   .reading-toolbar { align-items: flex-start; flex-direction: column; }
+  .reading-header h1 { font-size: clamp(29px, 8vw, 41px); overflow-wrap: anywhere; }
+  .reading-panel { min-width: 0; padding: 13px; }
+  .article-copy, .profile-page .ant-descriptions-item-content { overflow-wrap: anywhere; }
+  .reading-actions :is(a, button), .mobile-navigation a { min-height: 44px; }
+  .news-pagination .ant-pagination { justify-content: center; flex-wrap: wrap; }
+  .locale-suggestion { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 5px 8px; }
+  .locale-suggestion .outline-action { grid-row: 2; grid-column: 2; justify-self: start; }
+  .locale-dismiss { grid-row: 1 / span 2; grid-column: 3; min-width: 32px; min-height: 44px; }
+  .footer-top { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .footer-top nav a { display: inline-flex; align-items: center; min-height: 40px; color: #f6eae1; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }

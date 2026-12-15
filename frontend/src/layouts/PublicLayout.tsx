@@ -116,7 +116,7 @@ export function PublicLayout() {
           <button className="primary-action" type="submit">{t('search')} <ArrowRightOutlined /></button>
         </form>
       </Modal>
-      <Drawer placement="left" open={menuOpen} onClose={() => setMenuOpen(false)} title={t('discoverBrand')} size={320}>
+      <Drawer placement="left" open={menuOpen} onClose={() => setMenuOpen(false)} title={t('discoverBrand')} size="min(320px, calc(100vw - 24px))">
         <nav className="mobile-navigation" aria-label={t('mobileNavigation')}>
           {links.map((link) => <NavLink key={link.to} to={link.to} end={link.to === '/'} onClick={() => setMenuOpen(false)}>{link.label}</NavLink>)}
           <Link to="/da-luu" onClick={() => setMenuOpen(false)}><BookOutlined /> {t('saved')}</Link>

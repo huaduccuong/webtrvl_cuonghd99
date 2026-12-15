@@ -9,7 +9,7 @@ export function ProfilePage() {
   if (!user) return null;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="profile-page mx-auto max-w-2xl space-y-6">
       <h1 className="text-2xl font-bold">{t('account')}</h1>
       <Descriptions
         bordered

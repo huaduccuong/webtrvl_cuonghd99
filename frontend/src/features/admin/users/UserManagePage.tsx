@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { App, Avatar, Button, Input, Modal, Select, Switch, Table, Tag } from 'antd';
+import { App, Avatar, Button, Input, Modal, Select, Switch, Tag } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageIntro } from '../../../components/ui/PageIntro';
 import { QueryState } from '../../../components/ui/QueryState';
@@ -7,6 +7,7 @@ import { getErrorMessage } from '../../../utils/errors';
 import { formatDateTime } from '../../../utils/format';
 import { useAuth } from '../../auth/useAuth';
 import { adminUsersApi, type UserListItem } from '../api';
+import { AdminTable } from '../AdminTable';
 
 /** Quản lý người dùng: khoá/mở tài khoản, gán vai trò. Chỉ người có quyền user.manage vào được. */
 export function UserManagePage() {
@@ -43,6 +44,26 @@ export function UserManagePage() {
   });
 
   const roleName = (code: string) => roles?.find((r) => r.code === code)?.name ?? code;
+  const roleTags = (list: string[]) => list.map((code) => (
+    <Tag key={code} color={code === 'admin' ? 'red' : code === 'user' ? 'default' : 'blue'}>{roleName(code)}</Tag>
+  ));
+  const activeSwitch = (user: UserListItem) => (
+    <Switch aria-label={`Trạng thái tài khoản ${user.displayName}`} checked={user.isActive} disabled={user.id === me?.id}
+      loading={setActive.isPending && setActive.variables?.id === user.id}
+      onChange={(checked) => setActive.mutate({ id: user.id, isActive: checked })} />
+  );
+  const roleButton = (user: UserListItem) => (
+    <Button size="small" onClick={() => {
+      setEditing(user);
+      setSelectedRoles(user.roleList);
+    }}>Phân quyền</Button>
+  );
+  const userIdentity = (user: UserListItem) => (
+    <div className="admin-table-story">
+      <Avatar style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>{user.displayName.charAt(0).toUpperCase()}</Avatar>
+      <span className="admin-table-title"><strong>{user.displayName}</strong><small>{user.email}</small></span>
+    </div>
+  );
 
   return (
     <>
@@ -58,56 +79,40 @@ export function UserManagePage() {
           setPage(1);
         }}
       /></div>
-      {isError ? <QueryState error retry={() => void refetch()} /> : <Table<UserListItem>
-        rowKey="id"
+      {isError ? <QueryState error retry={() => void refetch()} /> : <AdminTable<UserListItem>
         loading={isLoading}
         scroll={{ x: 820 }}
         dataSource={data?.items}
+        mobileItem={(user) => (
+          <>
+            {userIdentity(user)}
+            <div className="admin-mobile-meta">{roleTags(user.roleList)}</div>
+            <div className="admin-mobile-meta">Đăng nhập gần nhất · {formatDateTime(user.lastLoginAt)}</div>
+            <div className="admin-mobile-actions">
+              <span className="admin-mobile-switch">{activeSwitch(user)} Hoạt động</span>
+              {roleButton(user)}
+            </div>
+          </>
+        )}
         pagination={{ current: page, pageSize: 20, total: data?.total, onChange: setPage, showSizeChanger: false }}
         columns={[
-          { title: 'Người dùng', render: (_, user) => <div className="admin-table-story">
-            <Avatar style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>{user.displayName.charAt(0).toUpperCase()}</Avatar>
-            <span className="admin-table-title"><strong>{user.displayName}</strong><small>{user.email}</small></span>
-          </div> },
+          { title: 'Người dùng', render: (_, user) => userIdentity(user) },
           {
             title: 'Vai trò',
             dataIndex: 'roleList',
-            render: (list: string[]) =>
-              list.map((code) => (
-                <Tag key={code} color={code === 'admin' ? 'red' : code === 'user' ? 'default' : 'blue'}>
-                  {roleName(code)}
-                </Tag>
-              )),
+            render: roleTags,
           },
           { title: 'Đăng nhập gần nhất', dataIndex: 'lastLoginAt', width: 170, render: formatDateTime },
           {
             title: 'Hoạt động',
             dataIndex: 'isActive',
             width: 100,
-            render: (isActive: boolean, u) => (
-              <Switch
-                aria-label={`Trạng thái tài khoản ${u.displayName}`}
-                checked={isActive}
-                disabled={u.id === me?.id}
-                loading={setActive.isPending && setActive.variables?.id === u.id}
-                onChange={(checked) => setActive.mutate({ id: u.id, isActive: checked })}
-              />
-            ),
+            render: (_, user) => activeSwitch(user),
           },
           {
             title: '',
             width: 120,
-            render: (_, u) => (
-              <Button
-                size="small"
-                onClick={() => {
-                  setEditing(u);
-                  setSelectedRoles(u.roleList);
-                }}
-              >
-                Phân quyền
-              </Button>
-            ),
+            render: (_, user) => roleButton(user),
           },
         ]}
       />}

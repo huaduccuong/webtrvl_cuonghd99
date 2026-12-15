@@ -61,7 +61,7 @@ function HomeLayoutEditor({ initial }: { initial: HomeLayout }) {
         </Space>} />
       <div className="grid max-w-4xl gap-4">
         {sections.map((section, index) => (
-          <Card key={index} size="small" title={homeSectionLabels[section.kind]} extra={
+          <Card key={index} className="layout-section-card" size="small" title={homeSectionLabels[section.kind]} extra={
             <Space wrap>
               <Switch aria-label="Hiện phần này" checked={section.enabled} disabled={save.isPending} onChange={(enabled) => change(index, { enabled })} />
               <Button icon={<ArrowUpOutlined />} aria-label="Chuyển lên" disabled={index === 0 || save.isPending} onClick={() => move(index, -1)} />

@@ -1,5 +1,5 @@
 import { EditOutlined, PlusOutlined } from '@ant-design/icons';
-import { App, Button, Form, Input, InputNumber, Modal, Space, Switch, Table, Tag } from 'antd';
+import { App, Button, Form, Input, InputNumber, Modal, Space, Switch, Tag } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -10,6 +10,7 @@ import type { Category } from '../articles/types';
 import { P } from '../auth/permissions';
 import { useAuth } from '../auth/useAuth';
 import { adminCategoriesApi, type CategoryForm } from './api';
+import { AdminTable } from './AdminTable';
 
 const initial: CategoryForm = { name: '', description: null, sortOrder: 100, isActive: true, isReviewCategory: true };
 
@@ -41,6 +42,13 @@ export function CategoryManagePage() {
     setEditor(category);
   };
 
+  const categoryLinks = (category: Category) => (
+    <>
+      <Link to={`/admin/bai-viet?chuyen-muc=${encodeURIComponent(category.slug)}`}>Xem danh sách</Link>
+      {category.isActive && category.isReviewCategory && <Link to={`/admin/bai-viet/moi?categoryId=${category.id}`}>Tạo review</Link>}
+    </>
+  );
+
   return (
     <>
       <PageIntro title="Chuyên mục" description="Quản lý danh mục sản phẩm, thứ tự điều hướng và các bài review trong từng danh mục."
@@ -50,7 +58,20 @@ export function CategoryManagePage() {
         </Space>} />
       <section className="admin-panel admin-table-panel" aria-label="Danh sách chuyên mục">
         {categories.isError ? <QueryState error retry={() => void categories.refetch()} /> : (
-          <Table<Category> rowKey="id" loading={categories.isPending} dataSource={categories.data}
+          <AdminTable<Category> loading={categories.isPending} dataSource={categories.data}
+            mobileItem={(category) => (
+              <>
+                <div className="admin-table-title"><strong>{category.name}</strong><small>{category.description}</small></div>
+                <div className="admin-mobile-meta">
+                  <Tag color={category.isActive ? 'green' : 'default'}>{category.isActive ? 'Hiện' : 'Ẩn'}</Tag>
+                  <span>{category.isReviewCategory ? 'Sản phẩm' : 'Du lịch'} · Thứ tự {category.sortOrder}</span>
+                </div>
+                <div className="admin-mobile-actions">
+                  {categoryLinks(category)}
+                  {canEdit && <Button icon={<EditOutlined />} onClick={() => edit(category)}>Sửa</Button>}
+                </div>
+              </>
+            )}
             pagination={false} scroll={{ x: 635 }} columns={[
               { title: 'Tên chuyên mục', dataIndex: 'name', render: (name: string, item) => (
                 <div className="admin-table-title"><strong>{name}</strong><small>{item.description}</small></div>
@@ -60,11 +81,7 @@ export function CategoryManagePage() {
               { title: 'Loại', dataIndex: 'isReviewCategory', width: 105, render: (review: boolean) => review ? 'Sản phẩm' : 'Du lịch' },
               { title: 'Điều hướng', dataIndex: 'isActive', width: 104, render: (active: boolean) => <Tag color={active ? 'green' : 'default'}>{active ? 'Hiện' : 'Ẩn'}</Tag> },
               { title: 'Bài viết', render: (_, category) => (
-                <Space wrap>
-                  <Link to={`/admin/bai-viet?chuyen-muc=${encodeURIComponent(category.slug)}`}>Xem danh sách</Link>
-                  {category.isActive && category.isReviewCategory &&
-                    <Link to={`/admin/bai-viet/moi?categoryId=${category.id}`}>Tạo review</Link>}
-                </Space>
+                <Space wrap>{categoryLinks(category)}</Space>
               ) },
               ...(canEdit ? [{
                 title: 'Thao tác', width: 95, render: (_: unknown, category: Category) => <Button size="small" icon={<EditOutlined />} onClick={() => edit(category)}>Sửa</Button>,

@@ -1,5 +1,5 @@
 import { ExportOutlined, PlusOutlined, StarFilled } from '@ant-design/icons';
-import { Input, Select, Table } from 'antd';
+import { Input, Select } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { PageIntro } from '../../../components/ui/PageIntro';
@@ -8,6 +8,7 @@ import { ARTICLE_STATUS, formatDateTime } from '../../../utils/format';
 import { StoryImage } from '../../articles/components/StoryImage';
 import type { ArticleListItem } from '../../articles/types';
 import { adminArticlesApi, adminCategoriesApi } from '../api';
+import { AdminTable } from '../AdminTable';
 import { StatusPill } from '../StatusPill';
 
 const PAGE_SIZE = 20;
@@ -54,8 +55,24 @@ export function ArticleManagePage() {
             options={[{ value: 'all', label: 'Tất cả loại bài' }, { value: 'review', label: 'Review sản phẩm' }, { value: 'travel', label: 'Bài du lịch' }]} />
         </div>
         {articles.isError ? <QueryState error retry={() => void articles.refetch()} /> : (
-          <Table<ArticleListItem> rowKey="id" loading={articles.isPending} dataSource={articles.data?.items} scroll={{ x: 740 }}
+          <AdminTable<ArticleListItem> loading={articles.isPending} dataSource={articles.data?.items} scroll={{ x: 740 }}
             locale={{ emptyText: 'Chưa có bài viết phù hợp' }}
+            mobileItem={(article) => (
+              <>
+                <Link className="admin-table-story" to={`/admin/bai-viet/${article.id}`}>
+                  <StoryImage src={article.coverImageUrl} />
+                  <span className="admin-table-title">
+                    <strong>{article.title} {article.isFeatured && <StarFilled title="Bài nổi bật" />}</strong>
+                    <small>{article.categoryName ?? article.locationName ?? (article.isReview ? 'Review' : 'Du lịch')}</small>
+                  </span>
+                </Link>
+                <div className="admin-mobile-meta"><StatusPill status={article.status} /><span>{formatDateTime(article.lastUpdatedAt)}</span></div>
+                <div className="admin-mobile-actions">
+                  <Link className="outline-action" to={`/admin/bai-viet/${article.id}`}>Biên tập</Link>
+                  {article.status === 1 && <Link className="outline-action" to={`/bai-viet/${article.slug}`}>Xem bài</Link>}
+                </div>
+              </>
+            )}
             pagination={{ current: page, pageSize: PAGE_SIZE, total: articles.data?.total, showSizeChanger: false,
               onChange: (number) => update('page', number > 1 ? String(number) : undefined) }}
             columns={[

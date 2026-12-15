@@ -43,7 +43,7 @@ export function AdminLayout() {
     <div className="admin-shell">
       <a className="skip-link" href="#admin-content">Chuyển tới nội dung</a>
       <aside className="admin-sidebar">{sidebar}</aside>
-      <Drawer className="admin-drawer" placement="left" open={menuOpen} onClose={() => setMenuOpen(false)} title="Điều hướng quản trị" size={300}>
+      <Drawer className="admin-drawer" placement="left" open={menuOpen} onClose={() => setMenuOpen(false)} title="Điều hướng quản trị" size="min(300px, calc(100vw - 24px))">
         {sidebar}
       </Drawer>
       <div className="admin-frame">
