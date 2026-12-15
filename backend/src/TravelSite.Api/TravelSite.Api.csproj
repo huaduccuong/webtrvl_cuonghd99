@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>TravelSite.Api</RootNamespace>
+    <UserSecretsId>DauChan.TravelSite.Api.Local</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
