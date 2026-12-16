@@ -18,6 +18,7 @@ type Product = {
   minPrice?: number | null;
   maxPrice?: number | null;
   sold?: number | null;
+  monthlySales?: boolean | null;
   inStock?: boolean | null;
   rating?: number | null;
   reviewCount?: number | null;
@@ -26,10 +27,10 @@ type Product = {
   imageUrl?: string;
 };
 type TikTokCategory = { id: string; parentId?: string; name: string };
-type SearchParams = { keyword?: string; tiktokCategoryId?: string; cheapest: boolean; cursor?: string };
-type SearchResult = { products: Product[]; cursor?: string };
+type SearchParams = { keyword?: string; tiktokCategoryId?: string; cheapest: boolean; includeDetails: boolean; cursor?: string };
+type SearchResult = { products: Product[]; cursor?: string; ratingsIncomplete?: boolean };
 type Sort = 'sold' | 'price' | 'rating';
-type TikTokConnection = { configured: boolean; connected: boolean };
+type TikTokConnection = { configured: boolean; connected: boolean; tikTodayConfigured?: boolean };
 
 const endpoint = '/admin/tiktok-products';
 const connectionResults = new Map([
@@ -103,6 +104,7 @@ export function TikTokCollectionPage() {
   const [tab, setTab] = useState('saved');
   const [results, setResults] = useState<Product[]>([]);
   const [cursor, setCursor] = useState<string>();
+  const [ratingsIncomplete, setRatingsIncomplete] = useState(false);
   const [activeSearch, setActiveSearch] = useState<SearchParams>();
   const [editing, setEditing] = useState<Product>();
   const [form] = Form.useForm<Product>();
@@ -134,6 +136,7 @@ export function TikTokCollectionPage() {
       http.get<SearchResult>(endpoint + '/search', { params }).then((response) => response.data),
     onSuccess: (data, params) => {
       setCursor(data.cursor === params.cursor ? undefined : data.cursor);
+      setRatingsIncomplete((previous) => !!data.ratingsIncomplete || (!!params.cursor && previous));
       setResults((previous) => Array.from(new Map(
         (params.cursor ? [...previous, ...data.products] : data.products).map((product) => [product.id, product]),
       ).values()));
@@ -159,7 +162,8 @@ export function TikTokCollectionPage() {
   const savedById = new Map(saved.map((product) => [product.id, product]));
   const candidates = (tab === 'saved' ? saved : results.map((product) => {
     const existing = savedById.get(product.id);
-    return existing ? { ...product, rating: existing.rating, reviewCount: existing.reviewCount, model: existing.model } : product;
+    return existing ? { ...product, rating: product.rating ?? existing.rating,
+      reviewCount: product.reviewCount ?? existing.reviewCount, model: existing.model } : product;
   })).filter((product) =>
     (maxPrice == null || (product.minPrice != null && product.minPrice <= maxPrice)) &&
     (minSold == null || (product.sold != null && product.sold >= minSold)) &&
@@ -179,10 +183,11 @@ export function TikTokCollectionPage() {
   function beginSearch() {
     if (!canSearch) return;
     const params = { keyword: keyword.trim() || undefined, tiktokCategoryId: categoryCode || undefined,
-      cheapest: sort === 'price' };
+      cheapest: sort === 'price', includeDetails: sort === 'rating' || minRating != null || minReviews != null };
     setActiveSearch(params);
     setResults([]);
     setCursor(undefined);
+    setRatingsIncomplete(false);
     setTab('search');
     search.mutate(params);
   }
@@ -197,7 +202,8 @@ export function TikTokCollectionPage() {
     <section className="tiktok-collection">
       <h1>Bộ sưu tập TikTok Shop</h1>
       <p>Tìm sản phẩm TikTok Shop Việt Nam và lưu theo chuyên mục review.</p>
-      {connection.isSuccess && <div className="tiktok-connection">
+      {connection.data?.tikTodayConfigured && <p>Nguồn sản phẩm TikTok Shop Việt Nam qua TikToday</p>}
+      {connection.isSuccess && !connection.data.tikTodayConfigured && <div className="tiktok-connection">
         <span>{connection.data.connected ? 'Đã kết nối tài khoản nhà sáng tạo TikTok Shop' :
           connection.data.configured ? 'Chưa kết nối tài khoản nhà sáng tạo TikTok Shop' :
             'Chưa cấu hình App Key và App Secret trên máy chủ'}</span>
@@ -207,7 +213,8 @@ export function TikTokCollectionPage() {
           </Button>}
       </div>}
       {connection.isError && <Alert type="warning" title={catalogError(connection.error)} />}
-      {(authorizationIssue || (authorizationResult === 'connected' && connection.data?.connected)) &&
+      {!connection.data?.tikTodayConfigured &&
+        (authorizationIssue || (authorizationResult === 'connected' && connection.data?.connected)) &&
         <Alert type={authorizationIssue ? 'warning' : 'success'} closable
           onClose={() => setParams((current) => { current.delete('tiktok'); return current; }, { replace: true })}
           title={authorizationIssue ?? 'Đã cấp quyền đọc sản phẩm affiliate cho Dấu Chân.'} />}
@@ -277,6 +284,8 @@ export function TikTokCollectionPage() {
       ]} />
       {tab === 'saved' && collection.isError && <Alert type="error" title={getErrorMessage(collection.error)} />}
       {tab === 'search' && search.isError && <Alert type="error" title={catalogError(search.error)} />}
+      {tab === 'search' && !search.isPending && ratingsIncomplete &&
+        <Alert type="warning" title="TikToday chưa trả đánh giá cho một số sản phẩm. Bộ lọc đánh giá chỉ dùng dữ liệu hiện có." />}
       {tab === 'saved' && categoryId && collection.isPending && <Spin />}
       {tab === 'search' && search.isPending && <Spin />}
       {candidates.length === 0 && ((tab === 'saved' && !collection.isError && (!categoryId || collection.isSuccess)) ||
@@ -293,7 +302,8 @@ export function TikTokCollectionPage() {
               src={product.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />}
             <h2>{product.title}</h2>
             <p>{product.shop ?? 'Chưa có tên shop'} · {priceLabel(product)}</p>
-            <p>{product.sold == null ? 'Chưa có lượt bán' : number.format(product.sold) + ' lượt bán'} · {
+            <p>{product.sold == null ? 'Chưa có lượt bán' :
+              number.format(product.sold) + (product.monthlySales ? ' lượt bán trong tháng' : ' lượt bán')} · {
               product.rating == null ? 'Chưa có điểm sao' : number.format(product.rating) + '/5 sao'
             }{product.reviewCount != null && ' · ' + number.format(product.reviewCount) + ' đánh giá'}</p>
             {product.model && <p>Model / biến thể: {product.model}</p>}

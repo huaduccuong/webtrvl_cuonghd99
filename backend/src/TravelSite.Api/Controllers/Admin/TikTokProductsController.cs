@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
@@ -19,11 +20,17 @@ namespace TravelSite.Api.Controllers.Admin;
 [Route("api/v1/admin/tiktok-products")]
 public sealed class TikTokProductsController(
     IConfiguration configuration, IHttpClientFactory clients, DbConnectionFactory database,
-    TikTokCreatorConnection creatorConnection) : ControllerBase
+    TikTokCreatorConnection creatorConnection, TikTodayCatalog tikToday) : ControllerBase
 {
     [HttpGet("categories")]
     public async Task<IActionResult> Categories(CancellationToken ct)
     {
+        if (tikToday.IsConfigured)
+        {
+            try { return Ok(await tikToday.CategoriesAsync(ct)); }
+            catch (Exception error) when (IsSourceError(error, ct)) { return TikTodayProblem(error); }
+        }
+
         var sellerToken = configuration["TikTokCatalog:SellerAccessToken"];
         var shopCipher = configuration["TikTokCatalog:ShopCipher"];
         if (!HasTikTokApp() || string.IsNullOrWhiteSpace(sellerToken) || string.IsNullOrWhiteSpace(shopCipher))
@@ -65,11 +72,22 @@ public sealed class TikTokProductsController(
     public async Task<IActionResult> Search(
         [FromQuery, StringLength(150)] string? keyword,
         [FromQuery, RegularExpression("^[0-9]{1,32}$")] string? tiktokCategoryId,
-        [FromQuery] bool cheapest, [FromQuery, StringLength(300)] string? cursor, CancellationToken ct)
+        [FromQuery] bool cheapest, [FromQuery, StringLength(300)] string? cursor,
+        [FromQuery] bool includeDetails, CancellationToken ct)
     {
         keyword = keyword?.Trim();
         if (string.IsNullOrEmpty(keyword) && tiktokCategoryId is null)
             return Problem(statusCode: 400, detail: "Chọn ngành hàng TikTok Shop hoặc nhập từ khóa.");
+
+        if (tikToday.IsConfigured)
+        {
+            if (cursor is not null && (!int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out var offset)
+                || offset > 10000 || tiktokCategoryId is null))
+                return Problem(statusCode: 400, detail: "Trang kết quả không hợp lệ. Hãy tìm lại sản phẩm.");
+
+            try { return Ok(await tikToday.SearchAsync(keyword, tiktokCategoryId, cursor, cheapest, includeDetails, ct)); }
+            catch (Exception error) when (IsSourceError(error, ct)) { return TikTodayProblem(error); }
+        }
 
         var accessTradeToken = configuration["TikTokCatalog:AccessTradeToken"];
         var useTikTok = tiktokCategoryId is not null || string.IsNullOrWhiteSpace(accessTradeToken);
@@ -183,6 +201,17 @@ public sealed class TikTokProductsController(
         error is HttpRequestException or JsonException or IOException ||
         error is OperationCanceledException && !ct.IsCancellationRequested;
 
+    private ObjectResult TikTodayProblem(Exception error) => (error as HttpRequestException)?.StatusCode switch
+    {
+        HttpStatusCode.TooManyRequests => Problem(statusCode: 429,
+            detail: "TikToday đã đạt giới hạn gọi API. Vui lòng kiểm tra hạn mức hoặc thử lại sau."),
+        HttpStatusCode.NotFound => Problem(statusCode: 404,
+            detail: "TikToday chưa có bảng xếp hạng cho ngành hàng này."),
+        HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => Problem(statusCode: 502,
+            detail: "Không truy cập được TikToday. Hãy kiểm tra API key và quyền của gói API."),
+        _ => Problem(statusCode: 502, detail: "Không đọc được dữ liệu TikToday. Vui lòng thử lại.")
+    };
+
     [HttpGet]
     public async Task<IActionResult> List([FromQuery, Range(1, int.MaxValue)] int categoryId, CancellationToken ct)
     {
@@ -257,5 +286,6 @@ public sealed class TikTokProductsController(
         [Range(0, int.MaxValue)] int? ReviewCount,
         [StringLength(150)] string? Model,
         DateTimeOffset? SeenAt,
-        [StringLength(2000)] string? ImageUrl);
+        [StringLength(2000)] string? ImageUrl,
+        bool? MonthlySales = null);
 }

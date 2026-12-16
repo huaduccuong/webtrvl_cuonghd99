@@ -36,6 +36,13 @@ builder.Services.AddSingleton<ITokenService, TokenService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient("TikTokCatalog", client => client.Timeout = TimeSpan.FromSeconds(12))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient<TikTodayCatalog>(client =>
+    {
+        client.BaseAddress = new Uri("https://openapi.tiktoday.vn/product/v1/");
+        client.Timeout = TimeSpan.FromSeconds(12);
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddHttpClient(TikTokCreatorConnection.AuthClient, client => client.Timeout = TimeSpan.FromSeconds(12))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
     .RemoveAllLoggers();

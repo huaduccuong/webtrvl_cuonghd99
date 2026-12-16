@@ -15,9 +15,11 @@ public sealed class TikTokCreatorOAuthController(TikTokCreatorConnection connect
     [Authorize(Policy = Permissions.ArticleManage)]
     [HttpGet("api/v1/admin/tiktok-products/connection")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public async Task<IActionResult> Status(CancellationToken ct) => Ok(new
+    public async Task<IActionResult> Status([FromServices] TikTodayCatalog tikToday, CancellationToken ct) => Ok(new
     {
-        configured = connection.IsConfigured, connected = await connection.IsConnectedAsync(ct)
+        configured = connection.IsConfigured,
+        connected = !tikToday.IsConfigured && await connection.IsConnectedAsync(ct),
+        tikTodayConfigured = tikToday.IsConfigured
     });
 
     [Authorize(Policy = Permissions.UserManage)]
