@@ -53,6 +53,7 @@ export const router = createBrowserRouter([
               {
                 element: <RequirePermission perm={P.ArticleManage} />,
                 children: [
+                  { path: 'bo-suu-tap-tiktok', lazy: async () => ({ Component: (await import('../features/admin/TikTokCollectionPage')).TikTokCollectionPage }) },
                   { path: 'bai-viet', lazy: async () => ({ Component: (await import('../features/admin/articles/ArticleManagePage')).ArticleManagePage }) },
                   { path: 'bai-viet/:id', lazy: async () => ({ Component: (await import('../features/admin/articles/ArticleEditorPage')).ArticleEditorPage }) },
                   { path: 'chuyen-muc', lazy: async () => ({ Component: (await import('../features/admin/CategoryManagePage')).CategoryManagePage }) },

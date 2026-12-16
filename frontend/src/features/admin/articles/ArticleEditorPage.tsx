@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowDownOutlined, ArrowLeftOutlined, ArrowUpOutlined, DeleteOutlined, EyeOutlined, PlusOutlined, SaveOutlined, SendOutlined } from '@ant-design/icons';
 import { App, Button, Card, Checkbox, Dropdown, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Tag } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Can } from '../../../components/guards/Can';
 import { PageIntro } from '../../../components/ui/PageIntro';
 import { PageSpinner } from '../../../components/ui/PageSpinner';
@@ -70,6 +70,8 @@ export function ArticleEditorPage() {
 function ArticleEditor({ articleId }: { articleId?: number }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { state } = useLocation() as { state?: { tiktokProduct?: { title: string; link: string } } };
+  const tiktokProduct = !articleId ? state?.tiktokProduct : undefined;
   const queryClient = useQueryClient();
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValues>();
@@ -240,7 +242,14 @@ function ArticleEditor({ articleId }: { articleId?: number }) {
           <Button type="primary" icon={<SaveOutlined />} onClick={() => form.submit()} loading={save.isPending} disabled={changeStatus.isPending || uploadingImage}>Lưu bài viết</Button>
         </>} />
       <Form<FormValues> form={form} layout="vertical" onFinish={onFinish} onValuesChange={() => setDirty(true)}
-        initialValues={{ isPublicNote: false, isFeatured: false, review: articleId ? undefined : { sources: [], offers: [] } }} disabled={busy} className="editor-grid">
+        initialValues={{
+          isPublicNote: false, isFeatured: false, title: tiktokProduct?.title,
+          review: articleId ? undefined : {
+            productName: tiktokProduct?.title,
+            sources: tiktokProduct ? [{ title: 'Trang sản phẩm TikTok Shop', url: tiktokProduct.link }] : [],
+            offers: [],
+          },
+        }} disabled={busy} className="editor-grid">
         <div className="editor-main">
         <Card title="Thông tin chung">
           {isReview && <Form.Item name={['review', 'productName']} label="Tên sản phẩm" rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập tên sản phẩm.' }]}>

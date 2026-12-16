@@ -9,6 +9,7 @@ import { useAuth } from '../features/auth/useAuth';
 const navigation = [
   { path: '/admin', label: 'Tổng quan', icon: <DashboardOutlined />, perm: undefined },
   { path: '/admin/bai-viet', label: 'Bài viết', icon: <FileTextOutlined />, perm: P.ArticleManage },
+  { path: '/admin/bo-suu-tap-tiktok', label: 'Bộ sưu tập TikTok', icon: <AppstoreOutlined />, perm: P.ArticleManage },
   { path: '/admin/chuyen-muc', label: 'Chuyên mục', icon: <AppstoreOutlined />, perm: P.ArticleManage },
   { path: '/admin/bo-cuc', label: 'Bố cục trang chủ', icon: <LayoutOutlined />, perm: P.ArticlePublish },
   { path: '/admin/binh-luan', label: 'Bình luận', icon: <CommentOutlined />, perm: P.CommentModerate },

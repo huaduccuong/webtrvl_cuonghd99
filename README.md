@@ -9,6 +9,19 @@ Dấu Chân có trang đọc review sản phẩm và khu quản trị bài viế
 - `/review` hỗ trợ tìm theo tiêu đề và tên sản phẩm. Trang đọc hiển thị nguồn và thông báo hoa hồng khi có link tiếp thị. Các bài mẫu từ nguồn nhà sản xuất dùng cấu hình `Seed__CreateSampleArticle` và không gắn mã hoặc link affiliate mẫu.
 - API quản trị nhận đối tượng `review` gồm `productName`, `sources` (`title`, `url`, `note`) và `offers` (`marketplace`, `title`, `affiliateUrl`, `code`, `terms`, `sourceUrl`, `startsAt`, `endsAt`). Thời điểm gửi theo ISO 8601 có độ lệch múi giờ. `POST /api/v1/admin/articles` tạo nháp. `PUT /api/v1/admin/articles/{id}` sửa bài với `rowVer`; bật xuất bản cần quyền tương ứng. Có thể dùng các điểm vào này để nối công cụ tạo bài và nhập ưu đãi trong tương lai.
 
+## Bộ sưu tập TikTok Shop
+
+Mở **Quản trị → Bộ sưu tập TikTok**. **Ngành hàng TikTok Shop** lọc sản phẩm trên sàn theo mã ngành hàng, với từ khóa tùy chọn. **Chuyên mục lưu trên Dấu Chân** xác định nơi lưu bộ sưu tập. **Mở link mua TikTok Shop** dùng link chi tiết sản phẩm do nguồn trả về. **Viết review** mở trình soạn bài và thêm link gốc vào nguồn tham khảo.
+
+Cấu hình nguồn trên máy chủ:
+
+- Đặt `TikTokCatalog__AppKey` và `TikTokCatalog__AppSecret` trong môi trường máy chủ. Trong Partner Center, đặt Redirect URL là `https://www.sieunhieuvoucher.io.vn/api/v1/tiktok/oauth/callback` và kiểm tra scope `creator.affiliate_collaboration.read` đã được kích hoạt.
+- Sau khi triển khai, quản trị viên có quyền quản lý người dùng bấm **Kết nối TikTok Shop** trong bộ sưu tập và xác nhận trên TikTok bằng tài khoản nhà sáng tạo tại Việt Nam. Máy chủ mã hóa token trong SQL Server và làm mới khi cần. Giữ thư mục khóa `App_Data/data-protection` giữa các lần triển khai và giới hạn quyền đọc thư mục cho tài khoản chạy ứng dụng. `TikTokCatalog__CreatorAccessToken` vẫn dùng được cho các bản cài đã cấu hình thủ công. Nguồn trả các sản phẩm thuộc chương trình hợp tác mở trong Sàn sản phẩm affiliate.
+- Đặt thêm `TikTokCatalog__SellerAccessToken` và `TikTokCatalog__ShopCipher` của một cửa hàng TikTok Shop Việt Nam được ủy quyền để tải cây ngành hàng tiếng Việt. Nếu chưa kết nối cây ngành hàng, có thể nhập mã TikTok đã biết trực tiếp.
+- `TikTokCatalog__AccessTradeToken` là cấu hình tùy chọn cho tìm kiếm chỉ theo từ khóa. Khi chọn mã ngành hàng, website dùng API TikTok Shop. Có thể dùng **Thêm bằng link** trước khi kết nối nguồn.
+
+Số sao, số đánh giá và model hoặc biến thể được đối chiếu khi duyệt.
+
 ## Tính năng biên tập kế thừa
 
 ### Quản lý trang chủ và tạo bài

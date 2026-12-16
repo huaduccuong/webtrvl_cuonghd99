@@ -1,0 +1,62 @@
+.tiktok-collection {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tiktok-fields, .tiktok-products {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.75rem;
+}
+.tiktok-fields label, .tiktok-products > * {
+  min-width: 0;
+}
+.tiktok-fields label > :is(.ant-select, .ant-input, .ant-input-number),
+.tiktok-fields .ant-input-number {
+  width: 100%;
+}
+.tiktok-fields .ant-form-item {
+  margin-bottom: 0.5rem;
+}
+.tiktok-fields input:not([type="checkbox"]), .tiktok-fields .ant-select {
+  min-height: 44px;
+}
+.tiktok-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+.tiktok-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.tiktok-collection .ant-btn {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+.tiktok-collection h2 {
+  font-size: 1rem;
+}
+.tiktok-collection > :is(.ant-alert, .ant-btn) {
+  margin-top: 0.75rem;
+}
+.tiktok-product-image {
+  display: block;
+  width: 100%;
+  height: 8rem;
+  object-fit: contain;
+  margin-bottom: 0.5rem;
+}
+.tiktok-connection {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  margin: 0.75rem 0;
+}
+.tiktok-collection > .ant-alert + .ant-card {
+  margin-top: 0.75rem;
+}
