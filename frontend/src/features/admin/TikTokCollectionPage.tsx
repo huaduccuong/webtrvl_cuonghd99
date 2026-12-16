@@ -8,6 +8,7 @@ import { getErrorMessage } from '../../utils/errors';
 import { P } from '../auth/permissions';
 import { useAuth } from '../auth/useAuth';
 import { adminCategoriesApi } from './api';
+import { tiktokCategoryLabel } from './tiktokCategoryLabels';
 import './tiktok-collection.css';
 
 type Product = {
@@ -78,7 +79,8 @@ function tiktokCategoryOptions(categories: TikTokCategory[]) {
       path.unshift(parent.name);
       parent = parent.parentId ? byId.get(parent.parentId) : undefined;
     }
-    return { value: category.id, label: path.join(' / ') };
+    return { value: category.id, label: path.map(tiktokCategoryLabel).join(' / '),
+      originalLabel: path.join(' / ') };
   }).sort((a, b) => a.label.localeCompare(b.label, 'vi'));
 }
 
@@ -233,7 +235,13 @@ export function TikTokCollectionPage() {
                   placeholder="Nhập mã ngành hàng TikTok" maxLength={32} inputMode="numeric"
                   status={validCategoryCode ? undefined : 'error'} />
               : <Select aria-label="Ngành hàng TikTok Shop" placeholder="Chọn ngành hàng của TikTok Shop"
-                  loading={tiktokCategories.isPending} options={categoryOptions} showSearch={{ optionFilterProp: 'label' }}
+                  loading={tiktokCategories.isPending} options={categoryOptions} showSearch={{
+                    filterOption: (input, option) => {
+                      const query = input.trim().toLocaleLowerCase('vi');
+                      return [option?.label, option?.originalLabel].some((label) =>
+                        label?.toLocaleLowerCase('vi').includes(query));
+                    },
+                  }}
                   allowClear value={tiktokCategoryId} onChange={setTikTokCategoryId} />}
           </label>
           <label>Từ khóa
