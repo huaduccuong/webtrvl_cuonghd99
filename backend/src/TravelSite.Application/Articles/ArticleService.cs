@@ -27,10 +27,11 @@ public sealed class ArticleService(ArticleRepository articles, ICurrentUser curr
 {
     public Task<PagedResult<ArticleListItem>> ListPublishedAsync(
         string? location, string? q, string? category, bool featured, string? sort, int page, int pageSize, string? language = null,
-        bool? reviewOnly = null, bool vouchersOnly = false) =>
+        bool? reviewOnly = null, bool vouchersOnly = false, bool homeFeatured = false) =>
         articles.ListAsync(location, CleanSearch(q), UnaccentSearch(q), null, true, page, pageSize,
             category, featured, string.Equals(sort, "popular", StringComparison.OrdinalIgnoreCase),
-            language: ArticleLocales.Match(language) ?? ArticleLocales.Original, reviewOnly: reviewOnly, vouchersOnly: vouchersOnly);
+            language: ArticleLocales.Match(language) ?? ArticleLocales.Original, reviewOnly: reviewOnly, vouchersOnly: vouchersOnly,
+            homeFeatured: homeFeatured);
 
     public Task<PagedResult<ArticleListItem>> ListForAdminAsync(string? q, byte? status, string? category, int page, int pageSize, bool? reviewOnly = null) =>
         articles.ListAsync(null, CleanSearch(q), UnaccentSearch(q), status, false, page, pageSize, category, reviewOnly: reviewOnly);

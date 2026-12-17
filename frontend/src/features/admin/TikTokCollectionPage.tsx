@@ -1,5 +1,5 @@
 import { isAxiosError } from 'axios';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Select, Spin, Tabs } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -9,6 +9,7 @@ import { P } from '../auth/permissions';
 import { useAuth } from '../auth/useAuth';
 import { adminCategoriesApi } from './api';
 import { tiktokCategoryLabel } from './tiktokCategoryLabels';
+import { TikTokResearchDialog } from './TikTokResearchDialog';
 import './tiktok-collection.css';
 
 type Product = {
@@ -26,14 +27,24 @@ type Product = {
   model?: string;
   seenAt?: string;
   imageUrl?: string;
+  commissionRate?: number;
+  estimatedRevenue?: number;
+  snapshot?: ProductSnapshot;
+};
+type ProductSnapshot = {
+  details: Record<string, unknown> & { image_urls?: string[]; description?: string[] };
+  insights?: Record<string, unknown>;
+  retrievedAt: string;
 };
 type TikTokCategory = { id: string; parentId?: string; name: string };
-type SearchParams = { keyword?: string; tiktokCategoryId?: string; cheapest: boolean; includeDetails: boolean; cursor?: string };
+type SearchParams = { keyword?: string; tiktokCategoryId?: string; cheapest: boolean; includeDetails: boolean; estimatedRevenue: boolean; cursor?: string };
 type SearchResult = { products: Product[]; cursor?: string; ratingsIncomplete?: boolean };
-type Sort = 'sold' | 'price' | 'rating';
+type Sort = 'sold' | 'price' | 'rating' | 'revenue';
 type TikTokConnection = { configured: boolean; connected: boolean; tikTodayConfigured?: boolean };
+type TikTodayQuota = { remaining: number; checkedAt: string; resetAt?: string | null };
 
 const endpoint = '/admin/tiktok-products';
+const quotaKey = ['admin', 'tiktoday-quota'];
 const connectionResults = new Map([
   ['expired', 'Phiên ủy quyền đã hết hạn. Bấm Kết nối TikTok Shop để bắt đầu lại.'],
   ['cancelled', 'Phiên ủy quyền đã dừng trước khi TikTok cấp mã.'],
@@ -66,6 +77,24 @@ function priceLabel(product: Product) {
   const minimum = money.format(product.minPrice);
   return product.maxPrice != null && product.maxPrice > product.minPrice
     ? minimum + ' – ' + money.format(product.maxPrice) : minimum;
+}
+
+const detailLabels: Record<string, string> = {
+  price: 'Giá và ưu đãi', skus: 'Phiên bản sản phẩm', specifications: 'Thông số', shipping: 'Giao hàng',
+  shop: 'Gian hàng', reviews: 'Đánh giá gần đây', name: 'Tên', title: 'Tên sản phẩm', rating: 'Điểm sao',
+  sale_price_text: 'Giá hiện tại', original_price_text: 'Giá gốc', discount: 'Giảm giá', sold_count: 'Tổng lượt bán',
+  review_count: 'Số đánh giá', currency: 'Tiền tệ', revenue: 'Doanh thu ước tính', affiliate_sold_count: 'Lượt bán qua affiliate',
+  content: 'Nội dung', comment: 'Bình luận', value: 'Giá trị', stock: 'Tồn kho', product_id: 'Mã sản phẩm',
+};
+
+function detailRows(data: unknown, path = ''): { label: string; value: string }[] {
+  if (data == null || data === '') return [];
+  if (Array.isArray(data)) return data.flatMap((item, index) => detailRows(item, `${path} ${index + 1}`));
+  if (typeof data === 'object') return Object.entries(data).flatMap(([key, value]) => {
+    const label = detailLabels[key] ?? key.replaceAll('_', ' ');
+    return detailRows(value, path ? `${path} / ${label}` : label);
+  });
+  return [{ label: path, value: typeof data === 'boolean' ? (data ? 'Có' : 'Không') : String(data) }];
 }
 
 function tiktokCategoryOptions(categories: TikTokCategory[]) {
@@ -109,12 +138,21 @@ export function TikTokCollectionPage() {
   const [ratingsIncomplete, setRatingsIncomplete] = useState(false);
   const [activeSearch, setActiveSearch] = useState<SearchParams>();
   const [editing, setEditing] = useState<Product>();
+  const [viewing, setViewing] = useState<Product>();
+  const [research, setResearch] = useState<{ mode: 'videos' | 'creators'; keyword?: string }>();
   const [form] = Form.useForm<Product>();
 
   const categories = useQuery({ queryKey: ['admin', 'categories'], queryFn: adminCategoriesApi.list });
   const connection = useQuery({
     queryKey: ['admin', 'tiktok-creator-connection'],
     queryFn: () => http.get<TikTokConnection>(endpoint + '/connection').then((response) => response.data),
+    retry: false,
+  });
+  const quotaStatus = useQuery({
+    queryKey: quotaKey,
+    queryFn: () => http.get<{ quota: TikTodayQuota | null }>(endpoint + '/quota').then((response) => response.data),
+    enabled: connection.data?.tikTodayConfigured === true,
+    refetchInterval: 60_000,
     retry: false,
   });
   const authorize = useMutation({
@@ -133,6 +171,18 @@ export function TikTokCollectionPage() {
     queryFn: () => http.get<Product[]>(endpoint, { params: { categoryId } }).then((response) => response.data),
     enabled: categoryId !== undefined,
   });
+  const detail = useQuery({
+    queryKey: ['admin', 'tiktok-product-details', viewing?.id],
+    queryFn: () => http.get<ProductSnapshot>(endpoint + '/' + viewing?.id + '/details').then((response) => response.data),
+    enabled: !!viewing?.id && !viewing.snapshot,
+    staleTime: 15 * 60 * 1000,
+    retry: false,
+  });
+  const snapshot = viewing?.snapshot ?? detail.data;
+  useEffect(() => {
+    if (connection.data?.tikTodayConfigured) void queryClient.invalidateQueries({ queryKey: quotaKey });
+  }, [connection.data?.tikTodayConfigured, detail.dataUpdatedAt, detail.errorUpdatedAt,
+    tiktokCategories.dataUpdatedAt, tiktokCategories.errorUpdatedAt, queryClient]);
   const search = useMutation({
     mutationFn: (params: SearchParams) =>
       http.get<SearchResult>(endpoint + '/search', { params }).then((response) => response.data),
@@ -143,6 +193,7 @@ export function TikTokCollectionPage() {
         (params.cursor ? [...previous, ...data.products] : data.products).map((product) => [product.id, product]),
       ).values()));
     },
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: quotaKey }); },
   });
   const changes = useMutation({
     mutationFn: (change: { categoryId: number; product: Product; remove?: boolean }): Promise<void> => (change.remove
@@ -154,9 +205,12 @@ export function TikTokCollectionPage() {
       message.success(change.remove ? 'Đã bỏ sản phẩm khỏi bộ sưu tập.' : 'Đã lưu sản phẩm.');
     },
     onError: (error) => message.error(catalogError(error)),
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: quotaKey }); },
   });
 
   const categoryOptions = tiktokCategoryOptions(tiktokCategories.data ?? []);
+  const creatorCategoryOptions = tiktokCategoryOptions((tiktokCategories.data ?? []).filter((category) =>
+    !category.parentId || category.parentId === '0'));
   const categoryCode = tiktokCategoryId?.trim();
   const validCategoryCode = !categoryCode || /^[0-9]{1,32}$/.test(categoryCode);
   const canSearch = validCategoryCode && Boolean(categoryCode || keyword.trim());
@@ -175,6 +229,7 @@ export function TikTokCollectionPage() {
     (!shop.trim() || (product.shop ?? '').toLocaleLowerCase('vi').includes(shop.trim().toLocaleLowerCase('vi'))) &&
     (!model.trim() || (product.model ?? '').toLocaleLowerCase('vi').includes(model.trim().toLocaleLowerCase('vi'))),
   ).sort((a, b) => {
+    if (sort === 'revenue') return (b.estimatedRevenue ?? -1) - (a.estimatedRevenue ?? -1);
     if (sort === 'price') return (a.minPrice ?? Infinity) - (b.minPrice ?? Infinity) ||
       (b.sold ?? -1) - (a.sold ?? -1);
     if (sort === 'rating') return (b.rating ?? -1) - (a.rating ?? -1) ||
@@ -185,6 +240,7 @@ export function TikTokCollectionPage() {
   function beginSearch() {
     if (!canSearch) return;
     const params = { keyword: keyword.trim() || undefined, tiktokCategoryId: categoryCode || undefined,
+      estimatedRevenue: sort === 'revenue',
       cheapest: sort === 'price', includeDetails: sort === 'rating' || minRating != null || minReviews != null };
     setActiveSearch(params);
     setResults([]);
@@ -204,7 +260,7 @@ export function TikTokCollectionPage() {
     <section className="tiktok-collection">
       <h1>Bộ sưu tập TikTok Shop</h1>
       <p>Tìm sản phẩm TikTok Shop Việt Nam và lưu theo chuyên mục review.</p>
-      {connection.data?.tikTodayConfigured && <p>Nguồn sản phẩm TikTok Shop Việt Nam qua TikToday</p>}
+      {connection.data?.tikTodayConfigured && <p>Dữ liệu: TikToday</p>}
       {connection.isSuccess && !connection.data.tikTodayConfigured && <div className="tiktok-connection">
         <span>{connection.data.connected ? 'Đã kết nối tài khoản nhà sáng tạo TikTok Shop' :
           connection.data.configured ? 'Chưa kết nối tài khoản nhà sáng tạo TikTok Shop' :
@@ -221,6 +277,12 @@ export function TikTokCollectionPage() {
           onClose={() => setParams((current) => { current.delete('tiktok'); return current; }, { replace: true })}
           title={authorizationIssue ?? 'Đã cấp quyền đọc sản phẩm affiliate cho Dấu Chân.'} />}
       <Card>
+        {connection.data?.tikTodayConfigured && <p className="tiktok-quota" role="status">
+          {quotaStatus.isError ? 'Chưa kiểm tra được hạn mức TikToday.' : quotaStatus.data?.quota
+            ? <>TikToday còn <strong>{number.format(quotaStatus.data.quota.remaining)} lượt gọi API</strong>
+                {' · Cập nhật lúc '}{new Date(quotaStatus.data.quota.checkedAt).toLocaleTimeString('vi-VN')}</>
+            : quotaStatus.isPending ? 'Đang kiểm tra hạn mức TikToday…' : 'TikToday chưa trả số lượt gọi còn lại.'}
+        </p>}
         <div className="tiktok-fields">
           <label>Chuyên mục lưu trên Dấu Chân
             <Select aria-label="Chuyên mục lưu trên Dấu Chân" placeholder="Chọn chuyên mục" value={categoryId}
@@ -253,6 +315,7 @@ export function TikTokCollectionPage() {
             <Select aria-label="Ưu tiên" value={sort} onChange={setSort} options={[
               { value: 'sold', label: 'Bán chạy' }, { value: 'price', label: 'Giá thấp' },
               { value: 'rating', label: 'Đánh giá tốt' },
+              ...(connection.data?.tikTodayConfigured ? [{ value: 'revenue' as const, label: 'Doanh thu ước tính' }] : []),
             ]} />
           </label>
           <label>Giá tối đa (₫)
@@ -282,13 +345,16 @@ export function TikTokCollectionPage() {
         <div className="tiktok-actions">
           <Button type="primary" loading={search.isPending} disabled={!canSearch} onClick={beginSearch}>Tìm sản phẩm</Button>
           <Button disabled={!categoryId} onClick={() => edit({ title: '', link: '' })}>Thêm bằng link</Button>
+          {connection.data?.tikTodayConfigured && <Button onClick={() => setResearch({ mode: 'creators' })}>
+            Tìm creator affiliate
+          </Button>}
         </div>
       </Card>
       {tiktokCategories.isError && <Alert type="warning" title={catalogError(tiktokCategories.error)}
         action={<Button onClick={() => tiktokCategories.refetch()}>Thử lại</Button>} />}
       {categories.isError && <Alert type="error" title={getErrorMessage(categories.error)} />}
       <Tabs activeKey={tab} onChange={setTab} items={[
-        { key: 'saved', label: 'Đã lưu' }, { key: 'search', label: 'Kết quả tìm kiếm' },
+        { key: 'saved', label: 'Yêu thích' }, { key: 'search', label: 'Kết quả tìm kiếm' },
       ]} />
       {tab === 'saved' && collection.isError && <Alert type="error" title={getErrorMessage(collection.error)} />}
       {tab === 'search' && search.isError && <Alert type="error" title={catalogError(search.error)} />}
@@ -303,25 +369,39 @@ export function TikTokCollectionPage() {
       {tab === 'search' && activeSearch?.tiktokCategoryId &&
         <p>Ngành hàng đang xem: {categoryOptions.find((option) => option.value === activeSearch.tiktokCategoryId)?.label
           ?? activeSearch.tiktokCategoryId}</p>}
+      {tab === 'search' && activeSearch?.estimatedRevenue && activeSearch.tiktokCategoryId &&
+        <p>Doanh thu ước tính được thống kê theo ngành hàng cấp 1.</p>}
       <div className="tiktok-products">
         {candidates.map((product) => (
-          <Card key={product.id ?? product.link} size="small">
-            {product.imageUrl && /^https:\/\//i.test(product.imageUrl) && <img className="tiktok-product-image"
-              src={product.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />}
+          <Card className="tiktok-product-card" key={product.id ?? product.link} size="small">
+            <div className="tiktok-product-media">
+              {product.imageUrl && /^https:\/\//i.test(product.imageUrl)
+                ? <img className="tiktok-product-image" src={product.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                : <span>Chưa có ảnh</span>}
+              {savedById.has(product.id) && <span className="tiktok-saved-badge">Đã lưu</span>}
+            </div>
             <h2>{product.title}</h2>
-            <p>{product.shop ?? 'Chưa có tên shop'} · {priceLabel(product)}</p>
+            <p className="tiktok-product-shop">{product.shop ?? 'Chưa có tên shop'}</p>
+            <p className="tiktok-product-price">{priceLabel(product)}</p>
             <p>{product.sold == null ? 'Chưa có lượt bán' :
               number.format(product.sold) + (product.monthlySales ? ' lượt bán trong tháng' : ' lượt bán')} · {
               product.rating == null ? 'Chưa có điểm sao' : number.format(product.rating) + '/5 sao'
             }{product.reviewCount != null && ' · ' + number.format(product.reviewCount) + ' đánh giá'}</p>
             {product.model && <p>Model / biến thể: {product.model}</p>}
             {product.inStock === false && <p>Hết hàng</p>}
+            {product.commissionRate != null && <p>Hoa hồng {number.format(product.commissionRate)}%</p>}
+            {product.estimatedRevenue != null && <p>Doanh thu ước tính {money.format(product.estimatedRevenue)}</p>}
             {product.seenAt && <p>Dữ liệu nguồn ngày {new Date(product.seenAt).toLocaleDateString('vi-VN')}</p>}
             <div className="tiktok-actions">
+              {connection.data?.tikTodayConfigured && <Button onClick={() =>
+                setResearch({ mode: 'videos', keyword: product.model?.trim() || product.title })}>Video tham khảo</Button>}
+              {!!product.id && /^\d{1,32}$/.test(product.id) &&
+                <Button onClick={() => setViewing(product)}>Xem chi tiết</Button>}
               <Button href={validLink(product.link) ? product.link : undefined} target="_blank" rel="noopener noreferrer">Mở link mua TikTok Shop</Button>
-              <Button disabled={!categoryId || changes.isPending} onClick={() => edit(product)}>{
-                tab === 'saved' ? 'Chỉnh sửa' : savedById.has(product.id) ? 'Cập nhật' : 'Lưu vào bộ sưu tập'
-              }</Button>
+              <Button type={tab === 'search' && !savedById.has(product.id) ? 'primary' : 'default'}
+                disabled={!categoryId || changes.isPending} onClick={() => edit(product)}>{
+                tab === 'saved' ? 'Chỉnh sửa' : savedById.has(product.id) ? 'Cập nhật' : 'Lưu yêu thích'
+                }</Button>
               {tab === 'saved' && <>
                 <Button onClick={() => navigate('/admin/bai-viet/moi?categoryId=' + categoryId, {
                   state: { tiktokProduct: { title: product.title, link: product.link } },
@@ -337,6 +417,37 @@ export function TikTokCollectionPage() {
       </div>
       {tab === 'search' && cursor && activeSearch && <Button loading={search.isPending}
         onClick={() => search.mutate({ ...activeSearch, cursor })}>Tải thêm kết quả</Button>}
+      {research && <TikTokResearchDialog mode={research.mode} initialKeyword={research.keyword}
+        initialCategory={tiktokCategories.data?.find((category) => category.id === categoryCode)?.parentId || categoryCode}
+        categories={creatorCategoryOptions} errorText={catalogError} onClose={() => setResearch(undefined)} />}
+      <Modal title={viewing?.title} open={!!viewing} onCancel={() => setViewing(undefined)} footer={null} width={760}>
+        <div className="tiktok-detail">
+          {viewing && !snapshot && detail.isPending && <Spin />}
+          {viewing && !snapshot && detail.isError &&
+            <Alert type="error" title={catalogError(detail.error)} action={<Button onClick={() => detail.refetch()}>Thử lại</Button>} />}
+          {snapshot && <>
+            <div className="tiktok-detail-images">
+              {(snapshot.details.image_urls ?? []).filter((url) => typeof url === 'string' && /^https:\/\//i.test(url))
+                .map((url, index) => <img key={url + index} src={url} loading="lazy" alt={`Ảnh sản phẩm ${index + 1}`} referrerPolicy="no-referrer" />)}
+            </div>
+            {(snapshot.details.description ?? []).filter((paragraph) => typeof paragraph === 'string')
+              .map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+            {Object.entries(snapshot.details).filter(([key]) => !['title', 'description', 'image_urls'].includes(key))
+              .map(([key, value]) => {
+                const rows = detailRows(value, detailLabels[key] ?? key);
+                return rows.length > 0 && <details key={key}><summary>{detailLabels[key] ?? key}</summary>
+                  <dl>{rows.map(({ label, value }, index) => <div key={index}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+                </details>;
+              })}
+            {snapshot.insights && <details><summary>Chỉ số và doanh thu ước tính của TikToday</summary>
+              <dl>{detailRows(snapshot.insights).map(({ label, value }, index) =>
+                <div key={index}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+            </details>}
+            {!snapshot.insights && <p>TikToday chưa cung cấp chỉ số doanh thu cho bản dữ liệu này.</p>}
+            <p>Dữ liệu: TikToday · Lấy ngày {new Date(snapshot.retrievedAt).toLocaleDateString('vi-VN')}</p>
+          </>}
+        </div>
+      </Modal>
       <Modal title="Lưu sản phẩm vào bộ sưu tập" open={!!editing} onCancel={() => setEditing(undefined)}
         okText="Lưu sản phẩm" cancelText="Hủy" confirmLoading={changes.isPending} onOk={() => form.submit()}>
         <Form form={form} layout="vertical" disabled={changes.isPending}

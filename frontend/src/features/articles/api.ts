@@ -11,6 +11,7 @@ export interface ArticleListParams {
   location?: string;
   category?: string;
   featured?: boolean;
+  homeFeatured?: boolean;
   sort?: 'popular';
   q?: string;
   page?: number;

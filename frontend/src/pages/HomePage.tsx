@@ -83,13 +83,10 @@ function HomeFeed({ section, category }: { section: HomeSection; category?: Cate
   const { locale, t } = useLocale();
   const vi = locale === 'vi';
   const limit = section.limit ?? 6;
-  const featured = section.kind === 'featured';
-  const latest = useArticles({ reviewOnly: true, category: category?.slug, pageSize: limit });
-  const pinnedQuery = useArticles({ reviewOnly: true, featured: true, pageSize: Math.min(3, limit) }, featured);
-  const pinned = featured ? (pinnedQuery.data?.items ?? []) : [];
-  const seen = new Set(pinned.map((article) => article.id));
-  const items = [...pinned, ...(latest.data?.items ?? []).filter((article) => !seen.has(article.id))].slice(0, limit);
-  const title = section.title?.trim() || category?.name || (pinned.length
+  const homeFeatured = section.kind === 'featured' || undefined;
+  const latest = useArticles({ reviewOnly: true, category: category?.slug, pageSize: limit, homeFeatured });
+  const items = latest.data?.items ?? [];
+  const title = section.title?.trim() || category?.name || (homeFeatured && items.some((article) => article.isFeatured)
     ? (vi ? 'Review chọn lọc' : 'Selected reviews')
     : (vi ? 'Review mới nhất' : 'Latest reviews'));
   const href = category ? `/chuyen-muc/${category.slug}` : '/review';

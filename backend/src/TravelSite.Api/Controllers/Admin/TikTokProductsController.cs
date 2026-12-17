@@ -22,6 +22,44 @@ public sealed class TikTokProductsController(
     IConfiguration configuration, IHttpClientFactory clients, DbConnectionFactory database,
     TikTokCreatorConnection creatorConnection, TikTodayCatalog tikToday) : ControllerBase
 {
+    private const string HandlePattern = "^[A-Za-z0-9_][A-Za-z0-9_.]{0,23}$";
+
+    [HttpGet("{id}/offer-suggestion")]
+    public Task<IActionResult> OfferSuggestion([RegularExpression("^[0-9]{1,32}$")] string id, CancellationToken ct) =>
+        Research(() => tikToday.OfferAsync(id, ct), "sản phẩm", ct);
+
+    [HttpGet("research/videos")]
+    public Task<IActionResult> ResearchVideos([FromQuery, Required, StringLength(200)] string keyword, CancellationToken ct) =>
+        Research(() => tikToday.VideosAsync(keyword.Trim(), null, ct), "video", ct);
+
+    [HttpGet("research/creators")]
+    public Task<IActionResult> ResearchCreators([FromQuery, StringLength(200)] string? keyword,
+        [FromQuery, RegularExpression("^[0-9]{1,32}$")] string? category, CancellationToken ct) =>
+        Research(() => tikToday.CreatorsAsync(keyword?.Trim(), category, ct), "creator hoặc ngành hàng", ct);
+
+    [HttpGet("research/creators/{handle}")]
+    public Task<IActionResult> ResearchCreator([RegularExpression(HandlePattern)] string handle, CancellationToken ct) =>
+        Research(() => tikToday.CreatorAsync(handle, ct), "creator", ct);
+
+    [HttpGet("research/creators/{handle}/videos")]
+    public Task<IActionResult> ResearchCreatorVideos([RegularExpression(HandlePattern)] string handle, CancellationToken ct) =>
+        Research(() => tikToday.VideosAsync(null, handle, ct), "video của creator", ct);
+
+    private async Task<IActionResult> Research<T>(Func<Task<T>> load, string subject, CancellationToken ct)
+    {
+        if (!tikToday.IsConfigured) return Problem(statusCode: 503, detail: "Chưa cấu hình TikToday trên máy chủ.");
+        try { return Ok(await load()); }
+        catch (Exception error) when (IsSourceError(error, ct)) { return TikTodayProblem(error, subject); }
+    }
+
+    [HttpGet("quota")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Quota(CancellationToken ct)
+    {
+        try { return Ok(new { quota = await tikToday.QuotaAsync(ct) }); }
+        catch (Exception error) when (IsSourceError(error, ct)) { return TikTodayProblem(error); }
+    }
+
     [HttpGet("categories")]
     public async Task<IActionResult> Categories(CancellationToken ct)
     {
@@ -73,7 +111,7 @@ public sealed class TikTokProductsController(
         [FromQuery, StringLength(150)] string? keyword,
         [FromQuery, RegularExpression("^[0-9]{1,32}$")] string? tiktokCategoryId,
         [FromQuery] bool cheapest, [FromQuery, StringLength(300)] string? cursor,
-        [FromQuery] bool includeDetails, CancellationToken ct)
+        [FromQuery] bool includeDetails, [FromQuery] bool estimatedRevenue, CancellationToken ct)
     {
         keyword = keyword?.Trim();
         if (string.IsNullOrEmpty(keyword) && tiktokCategoryId is null)
@@ -82,10 +120,16 @@ public sealed class TikTokProductsController(
         if (tikToday.IsConfigured)
         {
             if (cursor is not null && (!int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out var offset)
-                || offset > 10000 || tiktokCategoryId is null))
+                || offset > (estimatedRevenue ? 990 : 10000) || (!estimatedRevenue && tiktokCategoryId is null)))
                 return Problem(statusCode: 400, detail: "Trang kết quả không hợp lệ. Hãy tìm lại sản phẩm.");
 
-            try { return Ok(await tikToday.SearchAsync(keyword, tiktokCategoryId, cursor, cheapest, includeDetails, ct)); }
+            try
+            {
+                if (estimatedRevenue)
+                    return Ok(await tikToday.InsightsAsync(keyword, tiktokCategoryId,
+                        cursor is null ? 0 : int.Parse(cursor, CultureInfo.InvariantCulture), ct));
+                return Ok(await tikToday.SearchAsync(keyword, tiktokCategoryId, cursor, cheapest, includeDetails, ct));
+            }
             catch (Exception error) when (IsSourceError(error, ct)) { return TikTodayProblem(error); }
         }
 
@@ -201,12 +245,12 @@ public sealed class TikTokProductsController(
         error is HttpRequestException or JsonException or IOException ||
         error is OperationCanceledException && !ct.IsCancellationRequested;
 
-    private ObjectResult TikTodayProblem(Exception error) => (error as HttpRequestException)?.StatusCode switch
+    private ObjectResult TikTodayProblem(Exception error, string resource = "ngành hàng") => (error as HttpRequestException)?.StatusCode switch
     {
         HttpStatusCode.TooManyRequests => Problem(statusCode: 429,
             detail: "TikToday đã đạt giới hạn gọi API. Vui lòng kiểm tra hạn mức hoặc thử lại sau."),
         HttpStatusCode.NotFound => Problem(statusCode: 404,
-            detail: "TikToday chưa có bảng xếp hạng cho ngành hàng này."),
+            detail: $"TikToday chưa có dữ liệu cho {resource} này."),
         HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => Problem(statusCode: 502,
             detail: "Không truy cập được TikToday. Hãy kiểm tra API key và quyền của gói API."),
         _ => Problem(statusCode: 502, detail: "Không đọc được dữ liệu TikToday. Vui lòng thử lại.")
@@ -218,6 +262,15 @@ public sealed class TikTokProductsController(
         await using var connection = database.Create();
         var rows = await connection.QueryAsync<string>(Command("List", new { categoryId }, ct));
         return Ok(rows.Select(row => JsonSerializer.Deserialize<Product>(row)));
+    }
+
+    [HttpGet("{id}/details")]
+    public async Task<IActionResult> Details([RegularExpression("^[0-9]{1,32}$")] string id, CancellationToken ct)
+    {
+        if (!tikToday.IsConfigured)
+            return Problem(statusCode: 503, detail: "Chưa cấu hình nguồn chi tiết sản phẩm TikToday.");
+        try { return Ok(await tikToday.SnapshotAsync(id, ct)); }
+        catch (Exception error) when (IsSourceError(error, ct)) { return TikTodayProblem(error, "sản phẩm"); }
     }
 
     [HttpPut]
@@ -234,10 +287,16 @@ public sealed class TikTokProductsController(
             id = last is not null && last.Length >= 10 && last.All(char.IsAsciiDigit)
                 ? last : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(uri.GetLeftPart(UriPartial.Path))));
         }
+        var storedProduct = product with { Id = id, Snapshot = null };
+        if (id.Length <= 32 && id.All(char.IsAsciiDigit) && tikToday.IsConfigured)
+        {
+            try { storedProduct = await tikToday.CaptureAsync(storedProduct, id, ct); }
+            catch (Exception error) when (IsSourceError(error, ct)) { return TikTodayProblem(error, "sản phẩm"); }
+        }
         await using var connection = database.Create();
         await connection.ExecuteAsync(Command("Save", new
         {
-            categoryId, productKey = id, productJson = JsonSerializer.Serialize(product with { Id = id })
+            categoryId, productKey = id, productJson = JsonSerializer.Serialize(storedProduct)
         }, ct));
         return NoContent();
     }
@@ -287,5 +346,8 @@ public sealed class TikTokProductsController(
         [StringLength(150)] string? Model,
         DateTimeOffset? SeenAt,
         [StringLength(2000)] string? ImageUrl,
-        bool? MonthlySales = null);
+        bool? MonthlySales = null,
+        TikTodayCatalog.ProductSnapshot? Snapshot = null,
+        decimal? CommissionRate = null,
+        decimal? EstimatedRevenue = null);
 }

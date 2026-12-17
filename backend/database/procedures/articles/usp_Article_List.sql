@@ -15,7 +15,8 @@ CREATE OR ALTER PROCEDURE dbo.usp_Article_List
     @BookmarkUserId BIGINT        = NULL,
     @Language       VARCHAR(12)   = 'vi',
     @ReviewOnly     BIT           = NULL,
-    @VouchersOnly   BIT           = 0
+    @VouchersOnly   BIT           = 0,
+    @HomeFeatured   BIT           = 0
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -65,6 +66,30 @@ BEGIN
            OR (@SearchUnaccent IS NOT NULL AND CHARINDEX(@SearchUnaccent, a.TitleUnaccent) > 0));
 
     DECLARE @Total INT = @@ROWCOUNT;
+
+    IF @HomeFeatured = 1
+    BEGIN
+        -- Chọn tối đa ba bài nổi bật, rồi lấp phần còn lại bằng các bài mới.
+        -- Thứ tự hiển thị được quyết định riêng ở SELECT cuối theo ngày xuất bản.
+        ;WITH Ranked AS (
+            SELECT a.Id, a.IsFeatured, a.PublishedAt, a.LastUpdatedAt,
+                ROW_NUMBER() OVER (
+                    PARTITION BY a.IsFeatured
+                    ORDER BY a.PublishedAt DESC, a.LastUpdatedAt DESC, a.Id DESC
+                ) AS FeatureRank
+            FROM #Matches m
+            JOIN dbo.Articles_vch a ON a.Id = m.Id
+        ),
+        Chosen AS (
+            SELECT TOP (@PageSize) Id
+            FROM Ranked
+            ORDER BY CASE WHEN IsFeatured = 1 AND FeatureRank <= 3 THEN 0 ELSE 1 END,
+                PublishedAt DESC, LastUpdatedAt DESC, Id DESC
+        )
+        DELETE m FROM #Matches m
+        WHERE NOT EXISTS (SELECT 1 FROM Chosen WHERE Chosen.Id = m.Id);
+        SELECT @Total = COUNT(*) FROM #Matches;
+    END
 
     SELECT
         a.Id, a.Slug, COALESCE(tr.PublishedTitle, a.Title) AS Title,

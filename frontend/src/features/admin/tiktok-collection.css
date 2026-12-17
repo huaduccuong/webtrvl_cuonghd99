@@ -46,9 +46,84 @@
 .tiktok-product-image {
   display: block;
   width: 100%;
-  height: 8rem;
+  height: 100%;
   object-fit: contain;
-  margin-bottom: 0.5rem;
+}
+.tiktok-products {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+}
+.tiktok-product-card {
+  box-shadow: 0 3px 12px #0f172a0a;
+}
+.tiktok-product-card > .ant-card-body {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+}
+.tiktok-product-card p {
+  margin: 0.15rem 0;
+}
+.tiktok-product-card .tiktok-actions {
+  margin-top: auto;
+  padding-top: 0.75rem;
+}
+.tiktok-product-media {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(9rem, 20vw, 13rem);
+  border-radius: 0.65rem;
+  background: #f1f5f9;
+  overflow: hidden;
+  color: #475569;
+}
+.tiktok-saved-badge {
+  position: absolute;
+  top: 0.5rem;
+  inset-inline-end: 0.5rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: 0.5rem;
+  background: #dcfce7;
+  color: #14532d;
+}
+.tiktok-product-shop {
+  color: #475569;
+}
+.tiktok-product-price {
+  font-weight: 700;
+  font-size: 1.2rem;
+  color: #075985;
+}
+.tiktok-detail {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tiktok-detail-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7rem), 1fr));
+  gap: 0.5rem;
+}
+.tiktok-detail-images img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 0.5rem;
+  background: #f1f5f9;
+}
+.tiktok-detail details {
+  border-bottom: 1px solid #e2e8f0;
+}
+.tiktok-detail summary {
+  min-height: 44px;
+  padding: 0.65rem 0;
+  cursor: pointer;
+}
+.tiktok-detail dt {
+  font-weight: 600;
+}
+.tiktok-detail dd {
+  margin: 0 0 0.55rem;
 }
 .tiktok-connection {
   display: flex;
@@ -59,4 +134,53 @@
 }
 .tiktok-collection > .ant-alert + .ant-card {
   margin-top: 0.75rem;
+}
+.tiktok-quota {
+  margin: 0 0 0.85rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.5rem;
+  background: #eff6ff;
+  color: #1e3a5f;
+}
+.tiktok-research .ant-btn {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+.tiktok-research-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.75rem;
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0;
+}
+.tiktok-research-list > li {
+  min-width: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.65rem;
+  padding: 0.75rem;
+}
+.tiktok-research-list h3, .tiktok-research-expanded h4 {
+  margin: 0 0 0.35rem;
+}
+.tiktok-research-list p {
+  margin: 0.25rem 0;
+}
+.tiktok-research-expanded {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #e2e8f0;
+}
+.tiktok-creator-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.tiktok-creator-heading img {
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
 }

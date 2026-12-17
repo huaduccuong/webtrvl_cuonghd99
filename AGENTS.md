@@ -1,5 +1,12 @@
 # Hướng dẫn làm việc với dự án Dấu Chân
 
+## Tạo bản nháp review sản phẩm bằng API và SQL
+
+- Khi người dùng yêu cầu viết review kèm sản phẩm TikTok Shop, chạy qua API và CLI đã được cấp quyền. Không điều khiển Chrome hoặc màn hình người dùng để nhập liệu.
+- Tìm sản phẩm bằng TikToday, bỏ trùng theo mã sản phẩm, so sánh lượt bán trong tập kết quả và kiểm tra chi tiết trước khi viết. Kiểm chứng quy cách bằng nguồn công khai khi có. Ghi nguồn TikToday và ngày tra cứu cho các số liệu.
+- Dùng định dạng khối nội dung của trình soạn bài. Lưu bản nháp qua API quản trị hoặc `dbo.usp_Article_Save` nếu đã được phép dùng SQL. Kiểm tra slug trước khi tạo, xác nhận trạng thái nháp và đường dẫn biên tập sau khi lưu. Để trống ưu đãi affiliate khi người dùng tự bổ sung link.
+- Lấy bí mật từ nguồn cấu hình đã được cấp quyền và giữ trong bộ nhớ. Chỉ xuất trạng thái hoặc loại lỗi đã lọc. Không đưa cả tệp cấu hình, nội dung lỗi có giá trị nhạy cảm, khóa hoặc token vào nhật ký hay dữ liệu bài viết.
+
 ## Responsive là yêu cầu bắt buộc
 
 - Mọi trang, thành phần giao diện hoặc luồng thao tác được thêm hay sửa phải hoạt động trên điện thoại, máy tính bảng và desktop. Quy tắc áp dụng cho trang công khai, khu vực tài khoản và khu vực quản trị.

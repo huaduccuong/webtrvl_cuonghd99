@@ -155,6 +155,9 @@
 .review-fieldset legend { padding: 0 6px; font-weight: 650; font-size: 13px; width: auto; float: none; }
 .review-form-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
 .review-form-pair .ant-picker { width: 100%; }
+.review-offer-suggestion { overflow-wrap: anywhere; }
+.review-offer-suggestion p { margin: 0 0 8px; }
+.review-offer-suggestion .ant-btn { min-height: 44px; max-width: 100%; white-space: normal; margin-bottom: 12px; }
 
 @media (max-width: 800px) {
   .masthead.review-masthead { grid-template-columns: auto minmax(0, 1fr) auto; min-height: 65px; }

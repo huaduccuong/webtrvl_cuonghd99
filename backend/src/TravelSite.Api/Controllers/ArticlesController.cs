@@ -27,8 +27,11 @@ public sealed class ArticlesController(
         [FromQuery] int pageSize = 12,
         [FromQuery] string? lang = null,
         [FromQuery] bool? reviewOnly = null,
-        [FromQuery] bool vouchersOnly = false) =>
-        articles.ListPublishedAsync(location, q, category, featured, sort, page, pageSize, lang, reviewOnly, vouchersOnly);
+        [FromQuery] bool vouchersOnly = false,
+        [FromQuery] bool homeFeatured = false) =>
+        homeFeatured
+            ? articles.ListPublishedAsync(null, null, null, false, null, 1, pageSize, lang, reviewOnly: true, homeFeatured: true)
+            : articles.ListPublishedAsync(location, q, category, featured, sort, page, pageSize, lang, reviewOnly, vouchersOnly);
 
     [HttpGet("{slug}")]
     public async Task<ArticleDetail> Get(string slug, [FromQuery] string? lang)

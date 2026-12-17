@@ -12,7 +12,7 @@ public sealed class ArticleRepository(DbConnectionFactory db)
         string? locationSlug, string? search, string? searchUnaccent,
         byte? status, bool publishedOnly, int page, int pageSize,
         string? categorySlug = null, bool featuredOnly = false, bool mostViewed = false, long? bookmarkUserId = null,
-        string language = "vi", bool? reviewOnly = null, bool vouchersOnly = false)
+        string language = "vi", bool? reviewOnly = null, bool vouchersOnly = false, bool homeFeatured = false)
     {
         page = Math.Max(1, page);
         pageSize = pageSize is >= 1 and <= 100 ? pageSize : 12;
@@ -33,7 +33,8 @@ public sealed class ArticleRepository(DbConnectionFactory db)
                 BookmarkUserId = bookmarkUserId,
                 Language = language,
                 ReviewOnly = reviewOnly,
-                VouchersOnly = vouchersOnly
+                VouchersOnly = vouchersOnly,
+                HomeFeatured = homeFeatured
             },
             commandType: Proc);
 

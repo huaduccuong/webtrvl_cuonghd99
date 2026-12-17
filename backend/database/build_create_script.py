@@ -4,6 +4,7 @@ Gộp toàn bộ script trong migrations/, procedures/, seed/ thành một file 
 
 Chạy lại mỗi khi thêm hoặc sửa script:   python build_create_script.py
 """
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).parent
@@ -45,14 +46,15 @@ def main() -> None:
 
     for path in scripts("migrations"):
         name = path.relative_to(ROOT).as_posix()
-        body = path.read_text(encoding="utf-8").strip()
+        body = path.read_text(encoding="utf-8")
+        batches = re.split(r"^\s*GO\s*(?:--.*)?$", body, flags=re.MULTILINE | re.IGNORECASE)
         parts += [
             f"-- >>> {name}",
             f"IF NOT EXISTS (SELECT 1 FROM dbo.SchemaVersions_vch WHERE ScriptName = N'{name}')",
             "BEGIN",
             "    BEGIN TRANSACTION;",
-            # Bọc migration trong EXEC để chỉ chạy khi chưa từng chạy
-            "    EXEC (N'" + body.replace("'", "''") + "');",
+            # Chạy từng batch để CREATE PROCEDURE đứng đầu batch và không đưa GO vào SQL động.
+            *["    EXEC (N'" + batch.strip().replace("'", "''") + "');" for batch in batches if batch.strip()],
             f"    INSERT dbo.SchemaVersions_vch (ScriptName) VALUES (N'{name}');",
             "    COMMIT TRANSACTION;",
             "END",
