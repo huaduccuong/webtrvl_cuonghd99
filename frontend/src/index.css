@@ -98,6 +98,9 @@ button:disabled { cursor: not-allowed; opacity: .62; }
 .site-search-form { display: flex; align-items: stretch; gap: 10px; margin-top: 20px; }
 .site-search-form .primary-action { flex: 0 0 auto; min-height: 44px; }
 .site-search-form .ant-input-affix-wrapper { min-width: 0; }
+.home-feed-search { width: min(100%, 36rem); margin-bottom: 16px; }
+.home-feed-search .site-search-form { margin-top: 0; }
+.home-feed-search .ant-input-affix-wrapper { min-height: 44px; }
 .site-search-scope { max-width: 100%; margin: 0 0 16px; }
 .saved-search { width: min(100%, 32rem); margin-bottom: 18px; }
 .saved-search .ant-input-affix-wrapper, .saved-search .ant-btn { min-height: 44px; }

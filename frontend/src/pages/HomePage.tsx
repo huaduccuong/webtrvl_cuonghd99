@@ -25,15 +25,17 @@ export function HomePage() {
 export function HomeContent({ sections }: { sections: HomeSection[] }) {
   const categories = useCategories();
   const reviewCategories = (categories.data ?? []).filter((category) => category.isReviewCategory);
+  const visibleSections = sections.filter((section) => section.enabled &&
+    (section.kind !== 'category' || reviewCategories.some((category) => category.slug === section.categorySlug)));
+  const firstFeed = visibleSections.find((section) => section.kind !== 'hero' && section.kind !== 'categories');
   return (
     <div className="review-home">
-      {sections.filter((section) => section.enabled).map((section) => {
+      {visibleSections.map((section) => {
         const key = section.kind === 'category' ? `category-${section.categorySlug}` : section.kind;
         if (section.kind === 'hero') return <HomeHero key={key} section={section} />;
         if (section.kind === 'categories') return <HomeCategories key={key} categories={reviewCategories} title={section.title} />;
         const category = reviewCategories.find((item) => item.slug === section.categorySlug);
-        if (section.kind === 'category' && !category) return null;
-        return <HomeFeed key={key} section={section} category={category} />;
+        return <HomeFeed key={key} section={section} category={category} showSearch={section === firstFeed} />;
       })}
     </div>
   );
@@ -51,7 +53,6 @@ function HomeHero({ section }: { section: HomeSection }) {
       <div className="review-hero-body">
         <h1>{title}</h1>
         <p className="review-hero-summary">{description}</p>
-        <SiteSearchForm />
         <div className="review-hero-actions">
           <Link className="primary-action" to="/review">{vi ? 'Khám phá review' : 'Explore reviews'} <ArrowRightOutlined /></Link>
           <Link className="outline-action" to="/voucher"><TagOutlined /> {vi ? 'Xem voucher' : 'Browse vouchers'}</Link>
@@ -82,7 +83,7 @@ function HomeCategories({ categories, title }: { categories: Category[]; title?:
   );
 }
 
-function HomeFeed({ section, category }: { section: HomeSection; category?: Category }) {
+function HomeFeed({ section, category, showSearch }: { section: HomeSection; category?: Category; showSearch: boolean }) {
   const { locale, t } = useLocale();
   const vi = locale === 'vi';
   const limit = section.limit ?? 6;
@@ -110,6 +111,7 @@ function HomeFeed({ section, category }: { section: HomeSection; category?: Cate
         <h2>{title}</h2>
         <Link to={href}>{t('viewAll')} <ArrowRightOutlined /></Link>
       </div>
+      {showSearch && <div className="home-feed-search"><SiteSearchForm /></div>}
       {items.length > 0
         ? <div className="story-grid">{items.map((article) => <ArticleCard key={article.id} article={article} />)}</div>
         : <QueryState loading={latest.isPending} error={latest.isError} retry={() => void latest.refetch()}
