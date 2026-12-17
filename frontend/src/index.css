@@ -96,7 +96,11 @@ button:disabled { cursor: not-allowed; opacity: .62; }
 .mobile-navigation a { padding: 12px; border-radius: 8px; font-weight: 650; color: var(--ink); }
 .mobile-navigation a:is(:hover, .active) { background: var(--accent-soft); color: var(--accent); }
 .site-search-form { display: flex; align-items: stretch; gap: 10px; margin-top: 20px; }
-.site-search-form .primary-action { flex: 0 0 auto; }
+.site-search-form .primary-action { flex: 0 0 auto; min-height: 44px; }
+.site-search-form .ant-input-affix-wrapper { min-width: 0; }
+.site-search-scope { max-width: 100%; margin: 0 0 16px; }
+.saved-search { width: min(100%, 32rem); margin-bottom: 18px; }
+.saved-search .ant-input-affix-wrapper, .saved-search .ant-btn { min-height: 44px; }
 
 .editorial-section-title { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 15px; padding-bottom: 13px; border-bottom: 1px solid var(--rule); }
 .editorial-section-title :is(h1, h2) { display: flex; align-items: center; gap: 10px; margin: 0; font: 700 clamp(28px, 3vw, 39px)/1.12 var(--display); letter-spacing: -.052em; }
@@ -178,7 +182,15 @@ button:disabled { cursor: not-allowed; opacity: .62; }
 .page-intro-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .news-filters { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(148px, 240px) minmax(124px, 164px); gap: 12px; margin-bottom: 20px; padding: 13px; background: var(--surface); border: 1px solid var(--rule); border-radius: 9px; }
 .result-count { margin-bottom: 15px; color: var(--muted); overflow-wrap: anywhere; }
-.news-pagination { display: flex; justify-content: center; margin-top: 22px; }
+.news-pagination { display: flex; flex-wrap: wrap; justify-content: center; margin-top: 22px; }
+@media (pointer: coarse) {
+  .news-pagination > li:is(.ant-pagination-item, .ant-pagination-prev, .ant-pagination-next) {
+    min-width: 44px;
+    height: 44px;
+    line-height: 42px;
+  }
+  .site-search-scope .ant-segmented-item-label { min-height: 44px; display: grid; place-items: center; }
+}
 .query-state { padding: 28px 20px; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
 .query-state-message { display: flex; min-height: 150px; flex-direction: column; align-items: center; justify-content: center; gap: 9px; color: var(--muted); text-align: center; }
 .query-state-message > .anticon { color: var(--accent); font-size: 25px; }

@@ -7,12 +7,12 @@ import type { ArticleListItem } from './types';
 
 const bookmarkKey = (userId?: number, articleId?: number) => ['bookmark', userId, articleId] as const;
 
-export function useSavedArticles(page: number, pageSize: number) {
+export function useSavedArticles(page: number, pageSize: number, q?: string) {
   const { user } = useAuth();
   const { locale } = useLocale();
   return useQuery({
-    queryKey: ['bookmarks', user?.id, page, pageSize, locale],
-    queryFn: () => http.get<PagedResult<ArticleListItem>>('/bookmarks', { params: { page, pageSize, lang: locale } }).then((r) => r.data),
+    queryKey: ['bookmarks', user?.id, page, pageSize, locale, q],
+    queryFn: () => http.get<PagedResult<ArticleListItem>>('/bookmarks', { params: { page, pageSize, lang: locale, q } }).then((r) => r.data),
     enabled: !!user,
   });
 }

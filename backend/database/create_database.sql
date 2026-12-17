@@ -886,7 +886,7 @@ BEGIN
 
     DECLARE @Now DATETIMEOFFSET = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00');
 
-    SELECT a.Id, b.CreatedAt AS SavedAt
+    SELECT a.Id, b.CreatedAt AS SavedAt, 0 AS SearchRank
     INTO #Matches
     FROM dbo.Articles_vch a
     LEFT JOIN dbo.Locations_vch l ON l.Id = a.LocationId
@@ -904,17 +904,56 @@ BEGIN
           WITH (StartsAt VARCHAR(40) '$.startsAt', EndsAt VARCHAR(40) '$.endsAt') offer
           WHERE TRY_CONVERT(DATETIMEOFFSET, offer.EndsAt) > @Now
             AND (offer.StartsAt IS NULL OR TRY_CONVERT(DATETIMEOFFSET, offer.StartsAt) <= @Now)
-      ))
-      AND (@Search IS NULL
-           OR CHARINDEX(@Search, a.Title) > 0
-           OR CHARINDEX(@Search, a.Summary COLLATE Latin1_General_100_CI_AI) > 0
-           OR CHARINDEX(@Search, tr.PublishedTitle COLLATE Latin1_General_100_CI_AI) > 0
-           OR CHARINDEX(@Search, tr.PublishedSummary COLLATE Latin1_General_100_CI_AI) > 0
-           OR CHARINDEX(@Search, l.Name COLLATE Latin1_General_100_CI_AI) > 0
-           OR CHARINDEX(@Search, JSON_VALUE(a.ReviewJson, '$.productName') COLLATE Latin1_General_100_CI_AI) > 0
-           OR (@SearchUnaccent IS NOT NULL AND CHARINDEX(@SearchUnaccent, a.TitleUnaccent) > 0));
+      ));
 
-    DECLARE @Total INT = @@ROWCOUNT;
+    IF @Search IS NOT NULL
+    BEGIN
+        DECLARE @Phrase NVARCHAR(200) = REPLACE(LOWER(@Search), N'đ', N'd');
+        DECLARE @Words TABLE (Word NVARCHAR(200) COLLATE Latin1_General_100_CI_AI PRIMARY KEY);
+        INSERT @Words SELECT DISTINCT value COLLATE Latin1_General_100_CI_AI
+        FROM STRING_SPLIT(@Phrase, N' ') WHERE value <> N'';
+
+        UPDATE m SET SearchRank = CASE
+            WHEN CHARINDEX(@Phrase, s.NameAndTitle COLLATE Latin1_General_100_CI_AI) > 0 THEN 3
+            WHEN NOT EXISTS (
+                SELECT 1 FROM @Words w WHERE CHARINDEX(w.Word, s.NameAndTitle COLLATE Latin1_General_100_CI_AI) = 0
+            ) THEN 2
+            WHEN NOT EXISTS (
+                SELECT 1 FROM @Words w WHERE CHARINDEX(w.Word, s.SearchText COLLATE Latin1_General_100_CI_AI) = 0
+            ) THEN 1 ELSE 0 END
+        FROM #Matches m
+        JOIN dbo.Articles_vch a ON a.Id = m.Id
+        LEFT JOIN dbo.Locations_vch l ON l.Id = a.LocationId
+        LEFT JOIN dbo.Categories_vch c ON c.Id = a.CategoryId
+        LEFT JOIN dbo.ArticleTranslations_vch tr ON tr.ArticleId = a.Id AND tr.Language = @Language AND tr.PublishedTitle IS NOT NULL
+        OUTER APPLY (
+            SELECT STRING_AGG(CONVERT(nvarchar(max), CONCAT_WS(N' ', item.Text, item.Caption)), N' ') AS BodyText
+            FROM (
+                SELECT Text, Caption FROM OPENJSON(a.ContentJson) WITH (Text nvarchar(max) '$.text', Caption nvarchar(500) '$.caption')
+                UNION ALL
+                SELECT Text, Caption FROM OPENJSON(tr.PublishedContentJson) WITH (Text nvarchar(max) '$.text', Caption nvarchar(500) '$.caption')
+            ) item
+        ) body
+        OUTER APPLY (
+            SELECT STRING_AGG(CONVERT(nvarchar(max), CONCAT_WS(N' ', offer.Title, offer.Code, offer.Terms)), N' ') AS OfferText
+            FROM OPENJSON(a.ReviewJson, '$.offers')
+            WITH (Title nvarchar(200) '$.title', Code nvarchar(80) '$.code', Terms nvarchar(500) '$.terms',
+                StartsAt varchar(40) '$.startsAt', EndsAt varchar(40) '$.endsAt') offer
+            WHERE @VouchersOnly = 0 OR (TRY_CONVERT(datetimeoffset, offer.EndsAt) > @Now
+                AND (offer.StartsAt IS NULL OR TRY_CONVERT(datetimeoffset, offer.StartsAt) <= @Now))
+        ) offers
+        CROSS APPLY (SELECT CONCAT_WS(N' ', a.Title, tr.PublishedTitle,
+            JSON_VALUE(a.ReviewJson, '$.productName')) AS NameAndTitle) labels
+        CROSS APPLY (SELECT
+            REPLACE(LOWER(labels.NameAndTitle), N'đ', N'd') AS NameAndTitle,
+            REPLACE(LOWER(CONCAT_WS(N' ', labels.NameAndTitle, a.Summary, tr.PublishedSummary, c.Name, l.Name,
+                body.BodyText, offers.OfferText)), N'đ', N'd') AS SearchText
+        ) s;
+        DELETE FROM #Matches WHERE SearchRank = 0;
+    END
+
+    DECLARE @Total INT = (SELECT COUNT(*) FROM #Matches);
+    DECLARE @Offset BIGINT = (CONVERT(BIGINT, @Page) - 1) * @PageSize;
 
     IF @HomeFeatured = 1
     BEGIN
@@ -930,14 +969,13 @@ BEGIN
             JOIN dbo.Articles_vch a ON a.Id = m.Id
         ),
         Chosen AS (
-            SELECT TOP (@PageSize) Id
-            FROM Ranked
-            ORDER BY CASE WHEN IsFeatured = 1 AND FeatureRank <= 3 THEN 0 ELSE 1 END,
-                PublishedAt DESC, LastUpdatedAt DESC, Id DESC
+            SELECT TOP (@PageSize) Id FROM Ranked
+            ORDER BY CASE WHEN IsFeatured = 1 AND FeatureRank <= 3 THEN 0 ELSE 1 END, PublishedAt DESC, LastUpdatedAt DESC, Id DESC
         )
         DELETE m FROM #Matches m
-        WHERE NOT EXISTS (SELECT 1 FROM Chosen WHERE Chosen.Id = m.Id);
-        SELECT @Total = COUNT(*) FROM #Matches;
+        LEFT JOIN Chosen c ON c.Id = m.Id
+        WHERE (@Page = 1 AND c.Id IS NULL) OR (@Page > 1 AND c.Id IS NOT NULL);
+        IF @Page > 1 SET @Offset = @Offset - @PageSize;
     END
 
     SELECT
@@ -959,9 +997,10 @@ BEGIN
     ORDER BY
         m.SavedAt DESC,
         CASE WHEN @MostViewed = 1 THEN a.ViewCount END DESC,
+        CASE WHEN @MostViewed = 0 AND @Search IS NOT NULL THEN m.SearchRank END DESC,
         CASE WHEN @PublishedOnly = 1 THEN a.PublishedAt END DESC,
         a.LastUpdatedAt DESC, a.Id DESC
-    OFFSET (CONVERT(BIGINT, @Page) - 1) * @PageSize ROWS
+    OFFSET @Offset ROWS
     FETCH NEXT @PageSize ROWS ONLY;
 
     SELECT @Total;

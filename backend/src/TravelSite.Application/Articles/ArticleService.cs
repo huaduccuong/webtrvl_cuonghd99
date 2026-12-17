@@ -54,8 +54,8 @@ public sealed class ArticleService(ArticleRepository articles, ICurrentUser curr
             string.IsNullOrWhiteSpace(description) ? null : description.Trim(), sortOrder, isActive, isReviewCategory);
     }
 
-    public Task<PagedResult<ArticleListItem>> ListBookmarksAsync(int page, int pageSize, string? language = null) =>
-        articles.ListAsync(null, null, null, null, true, page, pageSize, bookmarkUserId: currentUser.Id,
+    public Task<PagedResult<ArticleListItem>> ListBookmarksAsync(int page, int pageSize, string? language = null, string? q = null) =>
+        articles.ListAsync(null, CleanSearch(q), UnaccentSearch(q), null, true, page, pageSize, bookmarkUserId: currentUser.Id,
             language: ArticleLocales.Match(language) ?? ArticleLocales.Original);
 
     public Task<bool> IsBookmarkedAsync(long id) => articles.IsBookmarkedAsync(currentUser.Id, id);
@@ -162,8 +162,12 @@ public sealed class ArticleService(ArticleRepository articles, ICurrentUser curr
         throw AppException.BadRequest("Phiên bản biên tập không hợp lệ");
     }
 
-    private static string? CleanSearch(string? q) =>
-        string.IsNullOrWhiteSpace(q) ? null : q.Trim()[..Math.Min(q.Trim().Length, 200)];
+    private static string? CleanSearch(string? q)
+    {
+        if (string.IsNullOrWhiteSpace(q)) return null;
+        var text = string.Join(' ', q.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return text[..Math.Min(text.Length, 200)].TrimEnd();
+    }
 
     private static string? UnaccentSearch(string? q)
     {

@@ -11,8 +11,9 @@ namespace TravelSite.Api.Controllers;
 public sealed class BookmarksController(ArticleService articles) : ControllerBase
 {
     [HttpGet]
-    public Task<PagedResult<ArticleListItem>> List([FromQuery] int page = 1, [FromQuery] int pageSize = 12, [FromQuery] string? lang = null) =>
-        articles.ListBookmarksAsync(page, pageSize, lang);
+    public Task<PagedResult<ArticleListItem>> List([FromQuery] int page = 1, [FromQuery] int pageSize = 12,
+        [FromQuery] string? lang = null, [FromQuery] string? q = null) =>
+        articles.ListBookmarksAsync(page, pageSize, lang, q);
 
     [HttpGet("{articleId:long}")]
     public Task<bool> IsSaved(long articleId) => articles.IsBookmarkedAsync(articleId);

@@ -30,7 +30,7 @@ public sealed class ArticlesController(
         [FromQuery] bool vouchersOnly = false,
         [FromQuery] bool homeFeatured = false) =>
         homeFeatured
-            ? articles.ListPublishedAsync(null, null, null, false, null, 1, pageSize, lang, reviewOnly: true, homeFeatured: true)
+            ? articles.ListPublishedAsync(null, null, null, false, null, page, pageSize, lang, reviewOnly: true, homeFeatured: true)
             : articles.ListPublishedAsync(location, q, category, featured, sort, page, pageSize, lang, reviewOnly, vouchersOnly);
 
     [HttpGet("{slug}")]

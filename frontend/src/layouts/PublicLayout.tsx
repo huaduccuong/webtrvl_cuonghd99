@@ -1,8 +1,9 @@
 import { ArrowRightOutlined, BookOutlined, CompassOutlined, MenuOutlined, SearchOutlined, UserOutlined } from '@ant-design/icons';
-import { App, Avatar, Drawer, Dropdown, Input, Modal, type MenuProps } from 'antd';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { App, Avatar, Drawer, Dropdown, Modal, type MenuProps } from 'antd';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router';
 import { Brand } from '../components/ui/Brand';
+import { SiteSearchForm } from '../components/ui/SiteSearchForm';
 import { LanguageMenu, LanguageSuggestion } from '../common/i18n/LanguageControls';
 import { useLocale } from '../common/i18n/LocaleProvider';
 import { articleLanguageSearch, matchLocale, type Locale } from '../common/i18n/locales';
@@ -57,14 +58,6 @@ export function PublicLayout() {
     } },
   ];
 
-  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const q = String(new FormData(event.currentTarget).get('q') ?? '').trim();
-    if (!q) return;
-    setSearchOpen(false);
-    navigate(`/review?${new URLSearchParams({ q })}`);
-  };
-
   return (
     <div className="public-shell">
       <a className="skip-link" href="#main-content">{t('skip')}</a>
@@ -110,11 +103,8 @@ export function PublicLayout() {
 
       <Modal open={searchOpen} onCancel={() => setSearchOpen(false)} destroyOnHidden footer={null} centered title={t('searchOnSite')}
         className="site-search-modal">
-        <form className="site-search-form" onSubmit={submitSearch}>
-          <Input name="q" type="search" autoFocus size="large" maxLength={200} prefix={<SearchOutlined />} aria-label={t('search')}
-            placeholder={locale === 'vi' ? 'Nhập tên sản phẩm…' : 'Search by product name…'} defaultValue={new URLSearchParams(location.search).get('q') ?? ''} />
-          <button className="primary-action" type="submit">{t('search')} <ArrowRightOutlined /></button>
-        </form>
+        <SiteSearchForm autoFocus initialQuery={new URLSearchParams(location.search).get('q') ?? ''}
+          onSearch={() => setSearchOpen(false)} />
       </Modal>
       <Drawer placement="left" open={menuOpen} onClose={() => setMenuOpen(false)} title={t('discoverBrand')} size="min(320px, calc(100vw - 24px))">
         <nav className="mobile-navigation" aria-label={t('mobileNavigation')}>

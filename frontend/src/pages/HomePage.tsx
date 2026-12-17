@@ -1,7 +1,9 @@
 import { AppstoreOutlined, ArrowRightOutlined, HeartOutlined, HomeOutlined, LaptopOutlined, TagOutlined } from '@ant-design/icons';
-import { Link } from 'react-router';
+import { Button, Pagination } from 'antd';
+import { Link, useSearchParams } from 'react-router';
 import { useLocale } from '../common/i18n/LocaleProvider';
 import { QueryState } from '../components/ui/QueryState';
+import { SiteSearchForm } from '../components/ui/SiteSearchForm';
 import { useArticles, useCategories } from '../features/articles/api';
 import { ArticleCard } from '../features/articles/components/ArticleCard';
 import type { Category } from '../features/articles/types';
@@ -49,6 +51,7 @@ function HomeHero({ section }: { section: HomeSection }) {
       <div className="review-hero-body">
         <h1>{title}</h1>
         <p className="review-hero-summary">{description}</p>
+        <SiteSearchForm />
         <div className="review-hero-actions">
           <Link className="primary-action" to="/review">{vi ? 'Khám phá review' : 'Explore reviews'} <ArrowRightOutlined /></Link>
           <Link className="outline-action" to="/voucher"><TagOutlined /> {vi ? 'Xem voucher' : 'Browse vouchers'}</Link>
@@ -84,12 +87,23 @@ function HomeFeed({ section, category }: { section: HomeSection; category?: Cate
   const vi = locale === 'vi';
   const limit = section.limit ?? 6;
   const homeFeatured = section.kind === 'featured' || undefined;
-  const latest = useArticles({ reviewOnly: true, category: category?.slug, pageSize: limit, homeFeatured });
+  const [params, setParams] = useSearchParams();
+  const pageKey = `trang-${section.kind === 'category' ? section.categorySlug : section.kind}`;
+  const page = Math.min(1000000, Math.max(1, Math.trunc(Number(params.get(pageKey))) || 1));
+  const latest = useArticles({ reviewOnly: true, category: category?.slug, pageSize: limit, page, homeFeatured });
   const items = latest.data?.items ?? [];
-  const title = section.title?.trim() || category?.name || (homeFeatured && items.some((article) => article.isFeatured)
+  const title = section.title?.trim() || category?.name || (homeFeatured
     ? (vi ? 'Review chọn lọc' : 'Selected reviews')
     : (vi ? 'Review mới nhất' : 'Latest reviews'));
   const href = category ? `/chuyen-muc/${category.slug}` : '/review';
+  function changePage(next: number) {
+    setParams((current) => {
+      const query = new URLSearchParams(current);
+      if (next > 1) query.set(pageKey, String(next));
+      else query.delete(pageKey);
+      return query;
+    }, { preventScrollReset: true });
+  }
   return (
     <section className="stories-section review-stories" aria-label={title}>
       <div className="editorial-section-title">
@@ -100,6 +114,10 @@ function HomeFeed({ section, category }: { section: HomeSection; category?: Cate
         ? <div className="story-grid">{items.map((article) => <ArticleCard key={article.id} article={article} />)}</div>
         : <QueryState loading={latest.isPending} error={latest.isError} retry={() => void latest.refetch()}
             empty={vi ? 'Chưa có bài review được xuất bản.' : 'Published reviews will appear here.'} />}
+      {latest.data && latest.data.total > limit && page <= Math.ceil(latest.data.total / limit) &&
+        <Pagination className="news-pagination" current={page} pageSize={limit} total={latest.data.total}
+          showSizeChanger={false} showLessItems onChange={changePage} />}
+      {page > 1 && latest.data?.items.length === 0 && <Button className="mt-4" onClick={() => changePage(1)}>{t('firstPage')}</Button>}
     </section>
   );
 }
